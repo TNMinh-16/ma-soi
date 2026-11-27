@@ -73,6 +73,7 @@
     let mySelectedVote = null;
     let enableDayChat = true;
     let enableSpectator = true;
+    let allowSelfVote = false;
 
     let activeNightStep = null;
     let selectedNightTargets = [];
@@ -224,6 +225,7 @@
       currentPhase = data.phase;
       enableDayChat = Boolean(data.enableDayChat);
       enableSpectator = Boolean(data.enableSpectatorForDead);
+      allowSelfVote = Boolean(data.allowSelfVote);
       currentAlivePlayers = data.alivePlayers || [];
 
       // Cập nhật trạng thái sống/chết của bản thân dựa theo danh sách từ server
@@ -655,6 +657,7 @@
         .map((p) => {
           const isMe = p.publicId === myPublicId;
           const isAllowed = !allowedSet || allowedSet.has(p.publicId);
+          const canVoteThisPlayer = canVoteHere && isAllowed && (!isMe || allowSelfVote);
           const isPicked = mySelectedVote === p.publicId;
           const btnClass = isPicked ? 'btn-warn' : 'btn-primary';
           const btnText = isPicked ? `✓ Đã vote ${esc(p.displayName)}` : `Vote cho ${esc(p.displayName)}`;
@@ -666,9 +669,9 @@
                 ${isMe ? '<span class="badge" style="margin-left:0.3rem;">Bạn</span>' : ''}
               </span>
               ${
-                canVoteHere && isAllowed
+                canVoteThisPlayer
                   ? `<button type="button" class="btn btn-sm ${btnClass} btn-vote-player" data-pid="${p.publicId}">${btnText}</button>`
-                  : `<span class="muted">${isAllowed ? '' : 'Không thuộc diện hòa'}</span>`
+                  : `<span class="muted">${!isAllowed ? 'Không thuộc diện hòa' : isMe && canVoteHere ? 'Không tự vote' : ''}</span>`
               }
             </div>
           `;

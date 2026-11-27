@@ -7,6 +7,7 @@
     "voiceMode": "off",
     "enableDayChat": true,
     "enableSpectatorForDead": true,
+    "allowSelfVote": false,
     "tieRule": "no_lynch",
     "minNightSeconds": 5,
     "nightSeconds": 25,

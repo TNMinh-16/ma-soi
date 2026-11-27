@@ -41,6 +41,7 @@ class RoomManager {
       ...config.settings,
       ...(settings || {})
     };
+    mergedSettings.allowSelfVote = Boolean(mergedSettings.allowSelfVote);
 
     const room = {
       code,
@@ -152,6 +153,7 @@ class RoomManager {
         merged.tieRule = 'no_lynch';
       }
       merged.soundEnabled = merged.soundEnabled !== false;
+      merged.allowSelfVote = Boolean(merged.allowSelfVote);
       room.settings = merged;
     }
 
@@ -547,6 +549,7 @@ class RoomManager {
         voiceMode: room.settings.voiceMode,
         enableDayChat: room.settings.enableDayChat,
         enableSpectatorForDead: room.settings.enableSpectatorForDead,
+        allowSelfVote: Boolean(room.settings.allowSelfVote),
         soundEnabled: room.settings.soundEnabled
       },
       players: room.players.map((p) => ({

@@ -229,6 +229,7 @@ class GameEngine {
       deadPlayers,
       enableDayChat: Boolean(room.settings.enableDayChat),
       enableSpectatorForDead: Boolean(room.settings.enableSpectatorForDead),
+      allowSelfVote: Boolean(room.settings.allowSelfVote),
       voteRound: game.dayVotes?.round || 1,
       revoteCandidates: game.dayVotes?.candidates || null,
       ...extra
@@ -625,20 +626,24 @@ class GameEngine {
       return { ok: false, error: 'Không phải lượt bắn của bạn.' };
     }
 
+    const isSkip = !targetPublicId || targetPublicId === 'skip';
+    let target = null;
+    if (!isSkip) {
+      target = room.players.find((p) => p.alive && p.publicId === targetPublicId);
+      if (!target) {
+        return { ok: false, error: 'Mục tiêu bắn không hợp lệ hoặc đã chết.' };
+      }
+    }
+
     this.clearRoomTimers(room.code);
     state.activeHunter = null;
 
-    if (!targetPublicId || targetPublicId === 'skip') {
+    if (isSkip) {
       if (state.timelineEntry) {
         state.timelineEntry.events.push(`🏹 Thợ săn ${player.displayName} chọn không bắn ai.`);
       }
       this.processDeathQueue(room, [], {});
       return { ok: true };
-    }
-
-    const target = room.players.find((p) => p.alive && p.publicId === targetPublicId);
-    if (!target) {
-      return { ok: false, error: 'Mục tiêu bắn không hợp lệ hoặc đã chết.' };
     }
 
     const cycleLabel = state.timelineEntry?.cycle || `Ngày ${game.dayNumber}`;
@@ -757,6 +762,9 @@ class GameEngine {
     }
 
     if (targetPublicId !== 'skip') {
+      if (!room.settings.allowSelfVote && targetPublicId === player.publicId) {
+        return { ok: false, error: 'Phòng đang tắt tính năng tự vote cho chính mình.' };
+      }
       const target = room.players.find((p) => p.alive && p.publicId === targetPublicId);
       if (!target) {
         return { ok: false, error: 'Người được vote không hợp lệ hoặc đã chết.' };
@@ -798,6 +806,7 @@ class GameEngine {
   tallyDayVotes(room) {
     const game = room.currentGame;
     if (!game || room.status !== 'playing') return;
+    if (!['day_discussion', 'day_vote', 'day_revote'].includes(game.phase)) return;
 
     this.clearRoomTimers(room.code);
     const alivePlayers = room.players.filter((p) => p.alive);
@@ -873,6 +882,9 @@ class GameEngine {
         return;
       }
     }
+
+    // Khóa pha bỏ phiếu ngay khi đã chốt kết quả trong ngày, tránh đổi phiếu / treo cổ 2 lần lúc chuyển pha
+    game.phase = 'day_result';
 
     let lynchedPlayer = null;
     let resultMessage = '';
@@ -1286,6 +1298,7 @@ class GameEngine {
       deadPlayers,
       enableDayChat: Boolean(room.settings.enableDayChat),
       enableSpectatorForDead: Boolean(room.settings.enableSpectatorForDead),
+      allowSelfVote: Boolean(room.settings.allowSelfVote),
       voteRound: game.dayVotes?.round || 1,
       revoteCandidates: game.dayVotes?.candidates || null,
       myVote: game.dayVotes?.ballots?.[player.publicId] || null

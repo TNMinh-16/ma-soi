@@ -251,7 +251,7 @@ test('Form chỉnh lá bài trên Admin: Thêm, Sửa, Nhân bản, Xóa lưu ro
     // Ngày 1: cả làng treo cổ Kẻ chán đời -> Kẻ chán đời thắng ngay!
     await seer.inbox.next('game:phase_changed', (d) => d.phase === 'day_discussion');
     for (const p of players) {
-      p.socket.emit('player:cast_vote', { targetId: jesPlayer.publicId });
+      p.socket.emit('player:cast_vote', { targetId: p === jesPlayer ? 'skip' : jesPlayer.publicId });
     }
     adminSocket.emit('admin:skip_phase', { code });
 

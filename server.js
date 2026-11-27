@@ -22,7 +22,8 @@ function createAppServer(options = {}) {
   const app = express();
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
-    cors: false
+    cors: false,
+    maxHttpBufferSize: 10 * 1024 // Giới hạn gói tin Socket.IO tối đa 10 KB
   });
 
   app.use(express.json());
@@ -90,6 +91,17 @@ function createAppServer(options = {}) {
     roleManager,
     gameEngine
   };
+}
+
+// Đăng ký listener toàn cục chỉ để ghi log lỗi không lường trước, không thay thế xử lý gốc
+if (!global.__maSoiProcessErrorHandlersRegistered) {
+  global.__maSoiProcessErrorHandlersRegistered = true;
+  process.on('uncaughtException', (err) => {
+    console.error('[process] uncaughtException:', err);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[process] unhandledRejection:', reason);
+  });
 }
 
 // Chỉ tự động lắng nghe cổng khi chạy trực tiếp `node server.js`

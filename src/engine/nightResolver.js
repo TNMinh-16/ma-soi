@@ -176,10 +176,10 @@ function buildNightPromptForActor(room, stepRole, actor, actors, game) {
   }
 
   if (actionType === 'witch_potions') {
-    if (game.nightActions.pendingWolfVictimId === undefined) {
-      game.nightActions.pendingWolfVictimId = chooseWolfTarget(room, game);
+    const victimId = game.nightActions.pendingWolfVictimId || chooseWolfTarget(room, game);
+    if (victimId && game.nightActions.pendingWolfVictimId === undefined) {
+      game.nightActions.pendingWolfVictimId = victimId;
     }
-    const victimId = game.nightActions.pendingWolfVictimId;
     const victim = victimId ? room.players.find((p) => p.alive && p.publicId === victimId) : null;
     const killCandidates = room.players.filter((p) => p.alive && (allowSelf || p.publicId !== actor.publicId));
 
@@ -374,11 +374,11 @@ function submitNightAction({ room, game, stepRole, actor, actors, action, target
 
   // Phù thủy: cứu / giết
   if (actionType === 'witch_potions') {
-    if (game.nightActions.pendingWolfVictimId === undefined) {
-      game.nightActions.pendingWolfVictimId = chooseWolfTarget(room, game);
+    const victimId = game.nightActions.pendingWolfVictimId || chooseWolfTarget(room, game);
+    if (victimId && game.nightActions.pendingWolfVictimId === undefined) {
+      game.nightActions.pendingWolfVictimId = victimId;
     }
     const allowBoth = Boolean(params.allowBothPotionsSameNight);
-    const victimId = game.nightActions.pendingWolfVictimId;
     const mode = action; // 'save' | 'kill' | 'both'
 
     if (mode === 'both' && !allowBoth) {
@@ -419,6 +419,10 @@ function submitNightAction({ room, game, stepRole, actor, actors, action, target
 
     if (mode === 'kill' || mode === 'both') {
       actor.statuses.witchKillLeft -= 1;
+      game.nightActions.witchKillTargetIds = game.nightActions.witchKillTargetIds || [];
+      if (!game.nightActions.witchKillTargetIds.includes(killTarget.publicId)) {
+        game.nightActions.witchKillTargetIds.push(killTarget.publicId);
+      }
       game.nightActions.witchKillTargetId = killTarget.publicId;
       const killMsg = `☠️ Phù thủy (${actor.displayName}) đã đầu độc ${killTarget.displayName}.`;
       game.nightActions.witchLog = game.nightActions.witchLog || [];
@@ -527,10 +531,7 @@ function resolveNightOutcomes(room, game, rolesMap, io) {
     }
   }
 
-  const wolfTargetId =
-    game.nightActions.pendingWolfVictimId !== undefined
-      ? game.nightActions.pendingWolfVictimId
-      : chooseWolfTarget(room, game);
+  const wolfTargetId = game.nightActions.pendingWolfVictimId || chooseWolfTarget(room, game);
   game.nightActions.wolfTargetId = wolfTargetId;
 
   const events = [];
@@ -568,11 +569,14 @@ function resolveNightOutcomes(room, game, rolesMap, io) {
     events.push('Ma sói không cắn ai trong đêm nay.');
   }
 
-  // Nạn nhân thuốc độc của Phù thủy
-  if (game.nightActions.witchKillTargetId) {
-    const poisonVictim = room.players.find(
-      (p) => p.alive && p.publicId === game.nightActions.witchKillTargetId
-    );
+  // Nạn nhân thuốc độc của Phù thủy (hỗ trợ nhiều Phù thủy đầu độc nhiều mục tiêu khác nhau)
+  const poisonIds = Array.isArray(game.nightActions.witchKillTargetIds)
+    ? game.nightActions.witchKillTargetIds
+    : game.nightActions.witchKillTargetId
+      ? [game.nightActions.witchKillTargetId]
+      : [];
+  for (const poisonId of [...new Set(poisonIds)]) {
+    const poisonVictim = room.players.find((p) => p.alive && p.publicId === poisonId);
     if (poisonVictim && poisonVictim.publicId !== wolfVictimKilledId) {
       pendingDeaths.push({
         player: poisonVictim,

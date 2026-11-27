@@ -46,6 +46,7 @@
   const settingSoundEnabled = document.getElementById('setting-sound-enabled');
   const settingDayChat = document.getElementById('setting-day-chat');
   const settingSpectator = document.getElementById('setting-spectator');
+  const settingAllowSelfVote = document.getElementById('setting-allow-self-vote');
   const settingTieRule = document.getElementById('setting-tie-rule');
   const settingMinNight = document.getElementById('setting-min-night');
   const settingNightSec = document.getElementById('setting-night-sec');
@@ -317,6 +318,7 @@
       if (settingSoundEnabled) settingSoundEnabled.value = String(s.soundEnabled !== false);
       settingDayChat.value = String(s.enableDayChat !== false);
       settingSpectator.value = String(s.enableSpectatorForDead !== false);
+      if (settingAllowSelfVote) settingAllowSelfVote.value = String(Boolean(s.allowSelfVote));
       settingTieRule.value = s.tieRule || 'no_lynch';
       settingMinNight.value = s.minNightSeconds ?? 5;
       settingNightSec.value = s.nightSeconds ?? 25;
@@ -331,6 +333,7 @@
       settingSoundEnabled,
       settingDayChat,
       settingSpectator,
+      settingAllowSelfVote,
       settingTieRule,
       settingMinNight,
       settingNightSec,
@@ -500,6 +503,7 @@
     settingSoundEnabled,
     settingDayChat,
     settingSpectator,
+    settingAllowSelfVote,
     settingTieRule,
     settingMinNight,
     settingNightSec,
@@ -540,6 +544,7 @@
         soundEnabled: settingSoundEnabled ? settingSoundEnabled.value === 'true' : true,
         enableDayChat: settingDayChat.value === 'true',
         enableSpectatorForDead: settingSpectator.value === 'true',
+        allowSelfVote: settingAllowSelfVote ? settingAllowSelfVote.value === 'true' : false,
         tieRule: settingTieRule.value,
         minNightSeconds: Math.max(1, Number(settingMinNight.value) || 5),
         nightSeconds: Math.max(5, Number(settingNightSec.value) || 25),
