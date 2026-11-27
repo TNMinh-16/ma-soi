@@ -175,12 +175,24 @@
         <h3 id="night-title">🌙 Màn đêm buông xuống...</h3>
         <p id="night-prompt" class="muted">Mọi người đang nhắm mắt. Hãy giữ im lặng.</p>
         <div id="wolf-sync-box" class="alert alert-info hidden" style="text-align:left;"></div>
+        <div id="witch-controls" class="hidden" style="margin-top:0.75rem;"></div>
         <div id="night-options" class="night-options-grid hidden"></div>
         <div id="night-actions-row" class="hidden" style="display:flex; gap:0.5rem; margin-top:0.65rem;">
           <button id="btn-night-confirm" type="button" class="btn btn-primary" style="flex:1;">Xác nhận</button>
           <button id="btn-night-skip" type="button" class="btn btn-secondary">Bỏ qua</button>
         </div>
         <div id="night-feedback-list" class="alert alert-info hidden" style="margin-top:0.8rem; text-align:left;"></div>
+      </div>
+
+      <!-- KHU VỰC HÀNH ĐỘNG KHI CHẾT (THỢ SĂN BẮN) -->
+      <div id="online-death-panel" class="night-box hidden">
+        <h3 id="death-action-title">🏹 Thợ săn chuẩn bị bắn...</h3>
+        <p id="death-action-prompt" class="muted"></p>
+        <div id="death-options" class="night-options-grid hidden"></div>
+        <div id="death-actions-row" class="hidden" style="display:flex; gap:0.5rem; margin-top:0.65rem;">
+          <button id="btn-death-shoot" type="button" class="btn btn-danger" style="flex:1;">🏹 Bắn mục tiêu</button>
+          <button id="btn-death-skip" type="button" class="btn btn-secondary">Không bắn</button>
+        </div>
       </div>
 
       <!-- KHU VỰC BAN NGÀY & BỎ PHIẾU -->

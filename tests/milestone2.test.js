@@ -258,6 +258,7 @@ test('Chế độ ONLINE đầy đủ: Đêm (Bảo vệ, Sói đồng bộ, Ti�
     });
     await deckWait;
 
+    const tNightStepStart = Date.now();
     adminSocket.emit('admin:start_game', { code });
     const assigned = await Promise.all(players.map((p) => p.inbox.next('game:your_role')));
     assigned.forEach((a, i) => {
@@ -279,7 +280,6 @@ test('Chế độ ONLINE đầy đủ: Đêm (Bảo vệ, Sói đồng bộ, Ti�
     const wolfFakeTurn = await wolves[0].inbox.next('game:night_step', (s) => s.isFakeWait === true);
     assert.equal(wolfFakeTurn.isYourTurn, false);
 
-    const tNightStepStart = Date.now();
     guard.socket.emit('player:night_action', {
       stepRoleId: 'guard',
       action: 'confirm',

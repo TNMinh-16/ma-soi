@@ -18,7 +18,7 @@ function safeCompareToken(provided, expected) {
  * - '/' cho người chơi
  * - '/admin' bắt buộc qua xác thực localhost + không proxy header + adminToken ngay tại handshake
  */
-function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loadConfig, port }) {
+function setupSocketIO({ io, adminToken, roomManager, roleManager, loadRoles, saveConfig, loadConfig, port }) {
   const adminNs = io.of('/admin');
 
   adminNs.use((socket, next) => {
@@ -66,6 +66,7 @@ function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loa
     io,
     adminNs,
     roomManager,
+    roleManager,
     gameEngine,
     loadRoles,
     saveConfig,

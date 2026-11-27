@@ -24,11 +24,20 @@
     const nightTitle = document.getElementById('night-title');
     const nightPrompt = document.getElementById('night-prompt');
     const wolfSyncBox = document.getElementById('wolf-sync-box');
+    const witchControlsEl = document.getElementById('witch-controls');
     const nightOptionsEl = document.getElementById('night-options');
     const nightActionsRow = document.getElementById('night-actions-row');
     const btnNightConfirm = document.getElementById('btn-night-confirm');
     const btnNightSkip = document.getElementById('btn-night-skip');
     const nightFeedbackList = document.getElementById('night-feedback-list');
+
+    const deathPanel = document.getElementById('online-death-panel');
+    const deathTitle = document.getElementById('death-action-title');
+    const deathPromptEl = document.getElementById('death-action-prompt');
+    const deathOptionsEl = document.getElementById('death-options');
+    const deathActionsRow = document.getElementById('death-actions-row');
+    const btnDeathShoot = document.getElementById('btn-death-shoot');
+    const btnDeathSkip = document.getElementById('btn-death-skip');
 
     const dayPanel = document.getElementById('online-day-panel');
     const voteProgressBadge = document.getElementById('vote-progress-badge');
@@ -54,6 +63,7 @@
 
     let myRole = null;
     let wolfTeammates = null;
+    let myLoverInfo = null;
     let myPublicId = null;
     let myDisplayName = '';
     let isAlive = true;
@@ -73,6 +83,7 @@
     function reset() {
       myRole = null;
       wolfTeammates = null;
+      myLoverInfo = null;
       isAlive = true;
       currentPhase = 'night';
       currentPhaseEndsAt = null;
@@ -109,12 +120,21 @@
       }
       actionErrorEl.textContent = msg;
       actionErrorEl.classList.remove('hidden');
-      // Nếu lỗi xảy ra trong lúc gửi hành động đêm, mở lại nút chọn cho người chơi thao tác lại
+      // Nếu lỗi xảy ra trong lúc gửi hành động đêm hoặc bắn khi chết, mở lại nút chọn cho người chơi thao tác lại
       if (currentPhase === 'night' && activeNightStep && !activeNightStep.alreadySubmitted) {
-        if ((activeNightStep.options || []).length > 0) {
-          nightOptionsEl.classList.remove('hidden');
+        if (activeNightStep.actionType === 'witch_potions') {
+          renderWitchStep(activeNightStep);
+        } else {
+          if ((activeNightStep.options || []).length > 0) {
+            nightOptionsEl.classList.remove('hidden');
+          }
+          nightActionsRow.classList.remove('hidden');
         }
-        nightActionsRow.classList.remove('hidden');
+      } else if (currentPhase === 'death_action') {
+        if (deathOptionsEl.children.length > 0) {
+          deathOptionsEl.classList.remove('hidden');
+          deathActionsRow.classList.remove('hidden');
+        }
       }
     }
 
@@ -134,6 +154,12 @@
           .map((w) => esc(w.displayName))
           .join(', ')}</strong></p>`;
       }
+      let loverHtml = '';
+      if (myLoverInfo?.lover) {
+        loverHtml = `<p class="muted" style="margin-top:0.45rem;">💘 Người yêu Cupid: <strong>${esc(
+          myLoverInfo.lover.displayName
+        )}</strong>${myLoverInfo.isMixedTeam ? ' (Phe thứ ba: Cặp đôi)' : ''}</p>`;
+      }
 
       rolePeekCard.innerHTML = `
         <div class="role-emoji">${myRole.emoji || '🎭'}</div>
@@ -141,6 +167,7 @@
         <div class="badge ${teamClass}" style="margin-bottom:0.7rem;">${global.UiHelpers.formatTeamLabel(myRole.team)}</div>
         <div class="role-desc" style="margin:0 auto;">${esc(myRole.description || '')}</div>
         ${teammatesHtml}
+        ${loverHtml}
         <p class="muted" style="margin-top:0.9rem;">Thả tay ra để ẩn ngay</p>
       `;
       rolePeekOverlay.classList.remove('hidden');
@@ -187,6 +214,10 @@
       wolfTeammates = wolves || null;
     }
 
+    function setLover(data) {
+      myLoverInfo = data;
+    }
+
     function updatePhase(data) {
       showError('');
       const prevPhase = currentPhase;
@@ -209,6 +240,7 @@
 
       const phaseLabels = {
         night: `🌙 Đêm ${data.dayNumber}`,
+        death_action: `🏹 Thợ săn bắn (Ngày ${data.dayNumber})`,
         day_discussion: `☀️ Thảo luận Ngày ${data.dayNumber}`,
         day_vote: `🗳️ Bỏ phiếu Ngày ${data.dayNumber}`,
         day_revote: `⚖️ Bỏ phiếu lại (Ngày ${data.dayNumber})`
@@ -217,13 +249,21 @@
       announcementEl.textContent = data.announcement || '';
 
       const isNight = data.phase === 'night';
+      const isDeathAction = data.phase === 'death_action';
       nightPanel.classList.toggle('hidden', !isNight);
-      dayPanel.classList.toggle('hidden', isNight);
+      deathPanel.classList.toggle('hidden', !isDeathAction);
+      dayPanel.classList.toggle('hidden', isNight || isDeathAction);
 
       if (isNight) {
         startCountdown(null);
         voteResultBox.classList.add('hidden');
         renderFakeNightWait();
+      } else if (isDeathAction) {
+        startCountdown(data.phaseEndsAt);
+        deathTitle.textContent = '🏹 Thợ săn đang chọn người bắn...';
+        deathPromptEl.textContent = 'Chờ Thợ săn quyết định trước khi ván tiếp tục.';
+        deathOptionsEl.classList.add('hidden');
+        deathActionsRow.classList.add('hidden');
       } else {
         startCountdown(data.phaseEndsAt);
         renderDayVoting(data.alivePlayers || [], data.deadPlayers || [], data.revoteCandidates);
@@ -267,8 +307,178 @@
       nightTitle.textContent = '🌙 Màn đêm buông xuống...';
       nightPrompt.textContent = 'Mọi người đang nhắm mắt. Hãy giữ im lặng và chờ đến lượt.';
       wolfSyncBox.classList.add('hidden');
+      witchControlsEl.classList.add('hidden');
+      witchControlsEl.innerHTML = '';
       nightOptionsEl.classList.add('hidden');
       nightActionsRow.classList.add('hidden');
+    }
+
+    function renderWitchStep(step) {
+      const ex = step.extra || {};
+      const victim = ex.pendingWolfVictim;
+      const saveLeft = Number(ex.saveLeft) || 0;
+      const killLeft = Number(ex.killLeft) || 0;
+      const allowBoth = Boolean(ex.allowBothPotionsSameNight);
+
+      nightOptionsEl.classList.add('hidden');
+      nightActionsRow.classList.add('hidden');
+      witchControlsEl.classList.remove('hidden');
+
+      let selectedKillId = null;
+      const killButtonsHtml =
+        killLeft > 0
+          ? (step.options || [])
+              .map(
+                (opt) =>
+                  `<button type="button" class="night-option-btn witch-kill-opt" data-pid="${opt.publicId}">${esc(
+                    opt.displayName
+                  )}</button>`
+              )
+              .join('')
+          : '<p class="muted">Bạn đã hết bình thuốc độc.</p>';
+
+      witchControlsEl.innerHTML = `
+        <div class="alert alert-info" style="margin-bottom:0.75rem;">
+          ${
+            victim
+              ? `🐺 Đêm nay Ma sói cắn: <strong>${esc(victim.displayName)}</strong>`
+              : '🐺 Đêm nay Ma sói không cắn ai.'
+          }
+          <div class="muted" style="margin-top:0.25rem;">Thuốc cứu còn: ${saveLeft} • Thuốc độc còn: ${killLeft}</div>
+        </div>
+        ${
+          saveLeft > 0 && victim
+            ? `<button type="button" class="btn btn-success btn-block btn-witch-save" style="margin-bottom:0.6rem;">🧪 Dùng thuốc cứu ${esc(
+                victim.displayName
+              )}</button>`
+            : ''
+        }
+        ${
+          killLeft > 0
+            ? `<div style="margin-bottom:0.5rem;"><strong>☠️ Chọn 1 người để đầu độc:</strong></div>
+               <div class="night-options-grid">${killButtonsHtml}</div>
+               <button type="button" class="btn btn-danger btn-block btn-witch-kill" style="margin-bottom:0.6rem;">☠️ Dùng thuốc độc</button>`
+            : ''
+        }
+        ${
+          allowBoth && saveLeft > 0 && victim && killLeft > 0
+            ? `<button type="button" class="btn btn-warn btn-block btn-witch-both" style="margin-bottom:0.6rem;">⚡ Cứu ${esc(
+                victim.displayName
+              )} VÀ đầu độc người đã chọn</button>`
+            : ''
+        }
+        <button type="button" class="btn btn-secondary btn-block btn-witch-skip">Không dùng thuốc (bỏ qua)</button>
+      `;
+
+      const finishWitchUI = (msg) => {
+        witchControlsEl.classList.add('hidden');
+        witchControlsEl.innerHTML = '';
+        nightPrompt.textContent = msg;
+      };
+
+      witchControlsEl.querySelectorAll('.witch-kill-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedKillId = btn.dataset.pid;
+          witchControlsEl.querySelectorAll('.witch-kill-opt').forEach((b) => {
+            b.classList.toggle('selected', b.dataset.pid === selectedKillId);
+          });
+        });
+      });
+
+      const btnSave = witchControlsEl.querySelector('.btn-witch-save');
+      if (btnSave) {
+        btnSave.onclick = () => {
+          showError('');
+          socket.emit('player:night_action', { stepRoleId: step.roleId, action: 'save', targets: [], confirm: true });
+          finishWitchUI('Đã gửi lựa chọn cứu người. Chờ chuyển lượt...');
+        };
+      }
+
+      const btnKill = witchControlsEl.querySelector('.btn-witch-kill');
+      if (btnKill) {
+        btnKill.onclick = () => {
+          if (!selectedKillId) {
+            showError('Vui lòng chọn 1 người để đầu độc.');
+            return;
+          }
+          showError('');
+          socket.emit('player:night_action', {
+            stepRoleId: step.roleId,
+            action: 'kill',
+            targets: [selectedKillId],
+            confirm: true
+          });
+          finishWitchUI('Đã gửi lựa chọn đầu độc. Chờ chuyển lượt...');
+        };
+      }
+
+      const btnBoth = witchControlsEl.querySelector('.btn-witch-both');
+      if (btnBoth) {
+        btnBoth.onclick = () => {
+          if (!selectedKillId) {
+            showError('Vui lòng chọn 1 người để đầu độc kèm theo.');
+            return;
+          }
+          showError('');
+          socket.emit('player:night_action', {
+            stepRoleId: step.roleId,
+            action: 'both',
+            targets: [selectedKillId],
+            confirm: true
+          });
+          finishWitchUI('Đã dùng cả 2 bình thuốc. Chờ chuyển lượt...');
+        };
+      }
+
+      witchControlsEl.querySelector('.btn-witch-skip').onclick = () => {
+        showError('');
+        socket.emit('player:night_action', { stepRoleId: step.roleId, action: 'skip', targets: ['skip'], confirm: true });
+        finishWitchUI('Bạn đã bỏ qua lượt Phù thủy.');
+      };
+    }
+
+    function handleDeathPrompt(data) {
+      global.UiHelpers.triggerAlertFeedback([220, 90, 220]);
+      startCountdown(data.stepEndsAt);
+      deathPanel.classList.remove('hidden');
+      deathTitle.textContent = '🏹 Lượt bắn cuối cùng của Thợ săn!';
+      deathPromptEl.textContent = 'Bạn vừa bị loại. Hãy chọn 1 người chơi còn sống để bắn kéo theo!';
+
+      let picked = null;
+      deathOptionsEl.classList.remove('hidden');
+      deathActionsRow.classList.remove('hidden');
+      deathOptionsEl.innerHTML = (data.candidates || [])
+        .map((c) => `<button type="button" class="night-option-btn" data-pid="${c.publicId}">${esc(c.displayName)}</button>`)
+        .join('');
+
+      deathOptionsEl.querySelectorAll('.night-option-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          picked = btn.dataset.pid;
+          deathOptionsEl.querySelectorAll('.night-option-btn').forEach((b) => {
+            b.classList.toggle('selected', b.dataset.pid === picked);
+          });
+        });
+      });
+
+      btnDeathShoot.onclick = () => {
+        if (!picked) {
+          showError('Vui lòng chọn 1 người để bắn hoặc bấm Không bắn.');
+          return;
+        }
+        showError('');
+        socket.emit('player:death_action', { targetId: picked });
+        deathOptionsEl.classList.add('hidden');
+        deathActionsRow.classList.add('hidden');
+        deathPromptEl.textContent = 'Đã nổ súng!';
+      };
+
+      btnDeathSkip.onclick = () => {
+        showError('');
+        socket.emit('player:death_action', { targetId: 'skip' });
+        deathOptionsEl.classList.add('hidden');
+        deathActionsRow.classList.add('hidden');
+        deathPromptEl.textContent = 'Bạn chọn không bắn ai.';
+      };
     }
 
     function handleNightStep(step) {
@@ -279,6 +489,8 @@
 
       activeNightStep = step;
       selectedNightTargets = [];
+      witchControlsEl.classList.add('hidden');
+      witchControlsEl.innerHTML = '';
       global.UiHelpers.triggerAlertFeedback([160, 70, 160]);
 
       nightTitle.textContent = `✨ Lượt của bạn: ${step.activeLabel}`;
@@ -291,6 +503,32 @@
         nightPrompt.textContent = 'Bạn đã hoàn tất lượt đêm nay. Đang chờ hết lượt...';
         return;
       }
+
+      if (step.actionType === 'witch_potions') {
+        renderWitchStep(step);
+        return;
+      }
+
+      if (step.actionType === 'little_girl_hint') {
+        nightOptionsEl.classList.add('hidden');
+        nightActionsRow.classList.remove('hidden');
+        btnNightConfirm.classList.add('hidden');
+        btnNightSkip.classList.remove('hidden');
+        btnNightSkip.textContent = 'Đã hiểu manh mối';
+        btnNightSkip.onclick = () => {
+          socket.emit('player:night_action', {
+            stepRoleId: step.roleId,
+            action: 'skip',
+            targets: ['skip'],
+            confirm: true
+          });
+          nightActionsRow.classList.add('hidden');
+          nightPrompt.textContent = 'Đã ghi nhận manh mối. Chờ hết lượt...';
+        };
+        return;
+      }
+
+      btnNightSkip.textContent = 'Bỏ qua';
 
       if (step.actionType === 'wolf_vote' && step.extra) {
         renderWolfSync(step.extra.wolfVotes, step.extra.wolfTeammates);
@@ -593,8 +831,10 @@
       reset,
       setSelfInfo,
       setRole,
+      setLover,
       updatePhase,
       handleNightStep,
+      handleDeathPrompt,
       renderWolfSync,
       addNightFeedback,
       handleMyVoteAck,

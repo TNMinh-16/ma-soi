@@ -243,10 +243,164 @@
         </div>
       </div>
     </section>
+
+    <!-- QUẢN LÝ BỘ LÁ BÀI (THÊM / SỬA / NHÂN BẢN / XÓA -> data/roles.json) -->
+    <section id="role-editor-section" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <div>
+          <h2 style="margin:0;">🃏 Quản lý & Chỉnh sửa Lá bài</h2>
+          <p class="muted" style="margin:0.2rem 0 0;">Chỉnh thông số từng vai hoặc thêm lá bài mới trực tiếp (lưu vào data/roles.json).</p>
+        </div>
+        <button id="btn-role-new" type="button" class="btn btn-primary">➕ Thêm lá bài mới</button>
+      </div>
+
+      <div class="role-editor-grid">
+        <div>
+          <div id="role-editor-list" class="role-editor-list"></div>
+        </div>
+
+        <form id="role-editor-form" class="role-form-card">
+          <h3 id="role-form-title">➕ Thêm lá bài mới</h3>
+          <input id="role-edit-id" type="hidden" />
+
+          <div class="form-row">
+            <div>
+              <label for="role-edit-name">Tên lá bài</label>
+              <input id="role-edit-name" type="text" maxlength="40" placeholder="VD: Tiên tri tập sự" required />
+            </div>
+            <div>
+              <label for="role-edit-emoji">Biểu tượng Emoji</label>
+              <input id="role-edit-emoji" type="text" maxlength="8" value="🎭" />
+              <div id="role-emoji-palette" class="emoji-palette">
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🐺</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🔮</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🛡️</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🧪</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🏹</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">💘</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🌗</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🛎️</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">👧</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🧑‍🌾</button>
+                <button type="button" class="btn btn-sm btn-secondary emoji-pick">🎭</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label for="role-edit-team">Phe</label>
+              <select id="role-edit-team">
+                <option value="villager">Dân làng</option>
+                <option value="werewolf">Ma sói</option>
+                <option value="third_party">Phe thứ ba</option>
+              </select>
+            </div>
+            <div id="role-edit-third-win-wrap" class="hidden">
+              <label for="role-edit-third-win">Điều kiện thắng Phe thứ ba</label>
+              <select id="role-edit-third-win">
+                <option value="survive_to_end">Sống sót đến cuối ván</option>
+                <option value="last_standing">Là phe sống sót cuối cùng</option>
+                <option value="lynched_day">Thắng ngay nếu bị treo cổ ban ngày</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom:0.8rem;">
+            <label for="role-edit-description">Mô tả luật chơi</label>
+            <textarea id="role-edit-description" rows="2" maxlength="400" placeholder="Mô tả kỹ năng hiển thị cho người chơi..."></textarea>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label for="role-edit-active-nights">Số đêm được gọi</label>
+              <select id="role-edit-active-nights">
+                <option value="none">Không gọi ban đêm</option>
+                <option value="first_only">Chỉ Đêm đầu tiên</option>
+                <option value="every">Mọi đêm</option>
+              </select>
+            </div>
+            <div>
+              <label for="role-edit-night-order">Thứ tự gọi ban đêm (nhỏ gọi trước)</label>
+              <input id="role-edit-night-order" type="number" min="0" max="999" value="0" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label for="role-edit-action-type">Loại hành động</label>
+              <select id="role-edit-action-type">
+                <option value="none">Không có hành động</option>
+                <option value="select_one">Chọn 1 người</option>
+                <option value="select_two">Chọn 2 người</option>
+                <option value="wolf_vote">Sói bỏ phiếu chung chọn nạn nhân</option>
+                <option value="protect">Bảo vệ (không bị giết đêm đó)</option>
+                <option value="inspect_role">Xem vai / soi một người</option>
+                <option value="witch_potions">Cứu / giết (Phù thủy)</option>
+                <option value="shoot_on_death">Bắn khi chết (Thợ săn)</option>
+                <option value="matchmake">Ghép đôi (Cupid)</option>
+              </select>
+            </div>
+            <div>
+              <label for="role-param-special">Hook luật đặc biệt (nếu có)</label>
+              <select id="role-param-special">
+                <option value="">Không (chạy theo dữ liệu chung)</option>
+                <option value="half_wolf">Bán sói (bị cắn -> hóa sói)</option>
+                <option value="maid">Hầu gái (thừa kế vai Chủ nhân)</option>
+                <option value="little_girl">Cô bé (manh mối 2 người mỗi đêm)</option>
+                <option value="cupid">Cupid (cặp đôi chết theo nhau)</option>
+                <option value="witch">Phù thủy (biết nạn nhân sói cắn)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="role-params-box">
+            <label class="checkbox-inline">
+              <input id="role-param-allow-self" type="checkbox" /> Được chọn chính bản thân
+            </label>
+            <label class="checkbox-inline">
+              <input id="role-param-allow-consecutive" type="checkbox" checked /> Được chọn cùng 1 người 2 đêm liên tiếp
+            </label>
+          </div>
+
+          <div id="role-param-reveal-wrap" class="hidden" style="margin-bottom:0.8rem;">
+            <label for="role-param-reveal-mode">Chế độ soi (Tiên tri)</label>
+            <select id="role-param-reveal-mode">
+              <option value="team">Chỉ thấy phe (Ma sói / Không phải Ma sói)</option>
+              <option value="exact_role">Thấy đúng tên lá bài</option>
+            </select>
+          </div>
+
+          <div id="role-param-witch-wrap" class="hidden" style="margin-bottom:0.8rem;">
+            <div class="form-row">
+              <div>
+                <label for="role-param-save-uses">Số bình thuốc cứu cả ván</label>
+                <input id="role-param-save-uses" type="number" min="0" max="10" value="1" />
+              </div>
+              <div>
+                <label for="role-param-kill-uses">Số bình thuốc độc cả ván</label>
+                <input id="role-param-kill-uses" type="number" min="0" max="10" value="1" />
+              </div>
+            </div>
+            <label class="checkbox-inline">
+              <input id="role-param-allow-both" type="checkbox" /> Cho phép dùng cả 2 bình trong cùng 1 đêm
+            </label>
+          </div>
+
+          <p id="role-editor-status" class="muted" style="color:#34d399; min-height:1.2rem;"></p>
+
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="submit" class="btn btn-success">💾 Lưu lá bài</button>
+            <button id="btn-role-cancel" type="button" class="btn btn-secondary">Tạo lá mới</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/common/uiHelpers.js"></script>
+  <script src="/admin/js/roleEditor.js"></script>
   <script src="/admin/js/adminApp.js"></script>
 </body>
 </html>

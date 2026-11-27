@@ -5,11 +5,14 @@ const express = require('express');
 const { Server } = require('socket.io');
 
 const { requireLocalAdmin, getLocalIPv4Addresses } = require('./src/utils/network');
-const { loadRoles, loadConfig, saveConfig } = require('./src/utils/storage');
+const { createStorage } = require('./src/utils/storage');
 const { RoomManager } = require('./src/state/roomManager');
+const { RoleManager } = require('./src/state/roleManager');
 const { setupSocketIO } = require('./src/sockets');
 
 function createAppServer(options = {}) {
+  const storage = createStorage(options.dataDir);
+  const { loadRoles, loadConfig, saveConfig, loadHistory, appendGameHistory } = storage;
   const config = loadConfig();
   const port = Number(options.port ?? process.env.PORT ?? config.port ?? 3000);
 
@@ -27,6 +30,7 @@ function createAppServer(options = {}) {
   app.set('trust proxy', false);
 
   const roomManager = new RoomManager({ loadRoles, loadConfig });
+  const roleManager = new RoleManager(storage);
 
   // === KHU VỰC ADMIN (CHỈ TRUY CẬP TỪ CHÍNH MÁY CHỦ, CHẶN PROXY/TUNNEL) ===
   app.use('/admin', requireLocalAdmin);
@@ -62,6 +66,7 @@ function createAppServer(options = {}) {
     io,
     adminToken,
     roomManager,
+    roleManager,
     loadRoles,
     saveConfig,
     loadConfig,
@@ -80,6 +85,7 @@ function createAppServer(options = {}) {
     port,
     adminToken,
     roomManager,
+    roleManager,
     gameEngine
   };
 }

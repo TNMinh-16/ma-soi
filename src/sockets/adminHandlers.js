@@ -9,6 +9,7 @@ function registerAdminHandlers({
   io,
   adminNs,
   roomManager,
+  roleManager,
   gameEngine,
   loadRoles,
   saveConfig,
@@ -270,6 +271,61 @@ function registerAdminHandlers({
       });
       broadcastRoomState(res.room.code);
       await emitAdminRoomState(null, res.room);
+    });
+
+    // Quản lý bộ lá bài (thêm / sửa / nhân bản / xóa -> lưu data/roles.json)
+    socket.on('admin:roles_crud', async (payload = {}) => {
+      if (!socket.data.isVerifiedAdmin) return;
+      const { action, roleId, roleData } = payload;
+
+      if (action === 'list') {
+        socket.emit('admin:roles_list', { roles: roleManager.listRoles() });
+        return;
+      }
+
+      let res = null;
+      if (action === 'create') {
+        res = roleManager.createRole(roleData);
+      } else if (action === 'update') {
+        res = roleManager.updateRole(roleId, roleData);
+      } else if (action === 'duplicate') {
+        res = roleManager.duplicateRole(roleId);
+      } else if (action === 'delete') {
+        const activeRoomCheck = roomManager.getActiveRoom();
+        if (
+          activeRoomCheck &&
+          (activeRoomCheck.status === 'playing' || activeRoomCheck.status === 'dealt') &&
+          (activeRoomCheck.players.some((p) => p.roleId === roleId) ||
+            Number(activeRoomCheck.deckConfig?.[roleId]) > 0)
+        ) {
+          socket.emit('admin:error', {
+            message: 'Không thể xóa lá bài đang được sử dụng trong ván chơi hiện tại.'
+          });
+          return;
+        }
+        res = roleManager.deleteRole(roleId);
+      } else {
+        socket.emit('admin:error', { message: 'Thao tác lá bài không hợp lệ.' });
+        return;
+      }
+
+      if (!res.ok) {
+        socket.emit('admin:error', { message: res.error });
+        return;
+      }
+
+      // Nếu xóa lá bài mà phòng đang ở sảnh có dùng lá đó, tự gỡ khỏi deckConfig
+      const active = roomManager.getActiveRoom();
+      if (action === 'delete' && active && (active.status === 'lobby' || active.status === 'resolving_names')) {
+        if (active.deckConfig && active.deckConfig[roleId]) {
+          delete active.deckConfig[roleId];
+        }
+      }
+
+      adminNs.emit('admin:roles_list', { roles: res.roles });
+      if (active) {
+        await emitAdminRoomState(null, active);
+      }
     });
   });
 

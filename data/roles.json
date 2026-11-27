@@ -126,6 +126,7 @@
         "usesPerGame": null,
         "saveUses": 1,
         "killUses": 1,
+        "allowBothPotionsSameNight": false,
         "revealMode": "team",
         "specialHandler": "witch"
       },

@@ -388,7 +388,10 @@
 
   // === SỰ KIỆN CHẾ ĐỘ ONLINE ===
   socket.on('game:your_role', (data) => {
-    onlineCtrl.reset();
+    const isInitialAssign = viewOnline.classList.contains('hidden');
+    if (isInitialAssign) {
+      onlineCtrl.reset();
+    }
     if (currentSession) {
       onlineCtrl.setSelfInfo({
         publicId: currentSession.publicId,
@@ -399,6 +402,15 @@
     onlineCtrl.setRole(data);
     showView('online');
     window.UiHelpers.triggerAlertFeedback([160, 70, 160]);
+  });
+
+  socket.on('game:lover_assigned', (data) => {
+    onlineCtrl.setLover(data);
+  });
+
+  socket.on('game:death_prompt', (data) => {
+    showView('online');
+    onlineCtrl.handleDeathPrompt(data);
   });
 
   socket.on('game:phase_changed', (data) => {

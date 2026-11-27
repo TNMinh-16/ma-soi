@@ -66,6 +66,7 @@
   const narratorTableBody = document.getElementById('narrator-table-body');
 
   let adminSocket = null;
+  let roleEditorCtrl = null;
   let allRoles = [];
   let currentRoom = null;
   let lastRenderedRoomCode = null;
@@ -287,6 +288,7 @@
 
     const phaseNames = {
       night: `🌙 Đêm ${mon.dayNumber}`,
+      death_action: `🏹 Thợ săn ngắm bắn (Ngày ${mon.dayNumber})`,
       day_discussion: `☀️ Thảo luận Ngày ${mon.dayNumber}`,
       day_vote: `🗳️ Bỏ phiếu Ngày ${mon.dayNumber}`,
       day_revote: `⚖️ Bỏ phiếu lại Ngày ${mon.dayNumber}`,
@@ -558,6 +560,11 @@
         auth: { adminToken: data.adminToken }
       });
 
+      if (window.RoleEditor) {
+        roleEditorCtrl = window.RoleEditor.createRoleEditor({ socket: adminSocket });
+        roleEditorCtrl.renderList(allRoles);
+      }
+
       adminSocket.on('connect', () => {
         adminSocketBadge.textContent = '🟢 Admin nội bộ đã kết nối';
         adminSocketBadge.className = 'badge badge-success';
@@ -567,6 +574,12 @@
         adminSocketBadge.textContent = '🔴 Lỗi kết nối Admin';
         adminSocketBadge.className = 'badge badge-danger';
         showError(err.message);
+      });
+
+      adminSocket.on('admin:roles_list', ({ roles }) => {
+        allRoles = roles || [];
+        if (roleEditorCtrl) roleEditorCtrl.renderList(allRoles);
+        if (currentRoom) renderDeck(currentRoom);
       });
 
       adminSocket.on('admin:room_state', (payload) => {
@@ -583,6 +596,7 @@
 
       adminSocket.on('admin:error', ({ message }) => {
         pendingSettingsSaveToast = false;
+        if (roleEditorCtrl) roleEditorCtrl.clearPendingStatus();
         showError(message);
       });
     } catch (err) {

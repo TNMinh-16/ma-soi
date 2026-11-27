@@ -155,6 +155,20 @@ function registerPlayerHandlers({ io, roomManager, gameEngine, loadRoles, broadc
       }
     });
 
+    // Hành động bắn khi chết của Thợ săn
+    socket.on('player:death_action', (payload = {}) => {
+      const bound = getBoundPlayer(socket);
+      if (!bound) return;
+      const res = gameEngine.handleDeathAction({
+        room: bound.room,
+        player: bound.player,
+        targetPublicId: payload.targetId
+      });
+      if (!res.ok) {
+        socket.emit('game:action_error', { message: res.error });
+      }
+    });
+
     // Gửi tin nhắn chat ban ngày (hoặc kênh khán giả nếu đã chết)
     socket.on('player:send_chat', (payload = {}) => {
       const bound = getBoundPlayer(socket);
