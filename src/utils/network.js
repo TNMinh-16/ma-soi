@@ -170,6 +170,51 @@ function getLocalIPv4Addresses() {
   return list;
 }
 
+/**
+ * Middleware bảo vệ Admin linh hoạt:
+ * - Nếu adminPassword được truyền vào (deploy trên cloud): dùng HTTP Basic Auth
+ * - Nếu không (chạy local): dùng requireLocalAdmin như cũ
+ */
+function requireAdminAccess(adminPassword) {
+  if (adminPassword && typeof adminPassword === 'string' && adminPassword.length > 0) {
+    // Chế độ Cloud: Basic Auth với tên người dùng "admin" và mật khẩu từ env
+    return function (req, res, next) {
+      const auth = req.headers['authorization'];
+      if (!auth || !auth.startsWith('Basic ')) {
+        res.set('WWW-Authenticate', 'Basic realm="Ma Soi Admin"');
+        const fullUrl = req.originalUrl || req.url || req.path || '';
+        if (fullUrl.startsWith('/api/')) {
+          return res.status(401).json({ error: 'Cần xác thực để vào Admin.' });
+        }
+        return res.status(401).send(
+          `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>401 - Cần xác thực</title></head>` +
+          `<body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem;">` +
+          `<h1>401 - Cần xác thực Admin</h1><p>Vui lòng nhập mật khẩu Admin.</p></body></html>`
+        );
+      }
+      const encoded = auth.slice('Basic '.length);
+      const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+      const [user, ...rest] = decoded.split(':');
+      const pass = rest.join(':');
+      if (user === 'admin' && pass === adminPassword) {
+        return next();
+      }
+      res.set('WWW-Authenticate', 'Basic realm="Ma Soi Admin"');
+      const fullUrl = req.originalUrl || req.url || req.path || '';
+      if (fullUrl.startsWith('/api/')) {
+        return res.status(401).json({ error: 'Sai mật khẩu Admin.' });
+      }
+      return res.status(401).send(
+        `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>401 - Sai mật khẩu</title></head>` +
+        `<body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem;">` +
+        `<h1>401 - Sai mật khẩu</h1><p>Mật khẩu Admin không đúng.</p></body></html>`
+      );
+    };
+  }
+  // Chế độ Local: giữ nguyên kiểm tra loopback như cũ
+  return requireLocalAdmin;
+}
+
 module.exports = {
   PROXY_HEADERS,
   isLoopbackAddress,
@@ -177,5 +222,6 @@ module.exports = {
   hasProxyHeaders,
   verifyLocalAdminSource,
   requireLocalAdmin,
+  requireAdminAccess,
   getLocalIPv4Addresses
 };

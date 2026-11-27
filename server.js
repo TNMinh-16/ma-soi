@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 
-const { requireLocalAdmin, getLocalIPv4Addresses } = require('./src/utils/network');
+const { requireLocalAdmin, requireAdminAccess, getLocalIPv4Addresses } = require('./src/utils/network');
 const { createStorage } = require('./src/utils/storage');
 const { RoomManager } = require('./src/state/roomManager');
 const { RoleManager } = require('./src/state/roleManager');
@@ -33,9 +33,12 @@ function createAppServer(options = {}) {
   const roomManager = new RoomManager({ loadRoles, loadConfig });
   const roleManager = new RoleManager(storage);
 
-  // === KHU VỰC ADMIN (CHỈ TRUY CẬP TỪ CHÍNH MÁY CHỦ, CHẶN PROXY/TUNNEL) ===
-  app.use('/admin', requireLocalAdmin);
-  app.use('/api/admin', requireLocalAdmin);
+  // === KHU VỰC ADMIN ===
+  // Local: chỉ chấp nhận loopback, không có proxy header
+  // Cloud (ADMIN_PASSWORD được set): bảo vệ bằng Basic Auth
+  const adminGuard = requireAdminAccess(process.env.ADMIN_PASSWORD);
+  app.use('/admin', adminGuard);
+  app.use('/api/admin', adminGuard);
 
   // Endpoint trả token xác thực Socket.IO + dữ liệu khởi tạo cho trang Admin
   app.get('/api/admin/bootstrap', (req, res) => {

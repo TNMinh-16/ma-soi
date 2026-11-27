@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ma-soi
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PASSWORD
+        generateValue: true   # Render tự tạo mật khẩu ngẫu nhiên an toàn
