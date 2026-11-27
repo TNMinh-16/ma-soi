@@ -524,10 +524,13 @@
     showError('');
     onlineSettingsDirty = false;
     if (!adminSocket) return;
+    const host = window.location.hostname;
+    const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
     adminSocket.emit('admin:create_room', {
       mode: createModeSelect.value,
       nameMode: createNameModeSelect.value,
-      maxPlayers: Number(createMaxPlayersInput.value) || 8
+      maxPlayers: Number(createMaxPlayersInput.value) || 8,
+      baseUrl: !isLocalHost ? window.location.origin : undefined
     });
   });
 

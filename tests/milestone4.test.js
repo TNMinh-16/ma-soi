@@ -834,3 +834,58 @@ test('Hồi quy: 2 Phù thủy đầu độc 2 người khác nhau đều chết
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('Chế độ Cloud Admin (ADMIN_PASSWORD): Basic Auth và Socket.IO /admin hoạt động qua proxy header', async () => {
+  const dataDir = createTempDataDir();
+  const srv = createAppServer({ port: 0, dataDir, adminPassword: 'MaSoi@2026!' });
+  await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.httpServer.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const sockets = [];
+
+  try {
+    // 1. Không có Authorization -> 401
+    const noAuth = await fetch(`${baseUrl}/api/admin/bootstrap`);
+    assert.equal(noAuth.status, 401);
+
+    // 2. Sai mật khẩu -> 401
+    const wrongCreds = Buffer.from('admin:MaSoia2026!').toString('base64');
+    const badAuth = await fetch(`${baseUrl}/api/admin/bootstrap`, {
+      headers: { Authorization: `Basic ${wrongCreds}`, 'x-forwarded-for': '203.0.113.10' }
+    });
+    assert.equal(badAuth.status, 401);
+
+    // 3. Đúng mật khẩu kể cả khi có header proxy -> 200 & nhận adminToken
+    const okCreds = Buffer.from('admin:MaSoi@2026!').toString('base64');
+    const okRes = await fetch(`${baseUrl}/api/admin/bootstrap`, {
+      headers: { Authorization: `Basic ${okCreds}`, 'x-forwarded-for': '203.0.113.10' }
+    });
+    assert.equal(okRes.status, 200);
+    const boot = await okRes.json();
+    assert.ok(boot.adminToken);
+
+    // 4. Socket.IO /admin kết nối thành công qua proxy header khi có adminToken đúng
+    const adminSocket = ioClient(`${baseUrl}/admin`, {
+      auth: { adminToken: boot.adminToken },
+      extraHeaders: { 'x-forwarded-for': '203.0.113.10' },
+      reconnection: false
+    });
+    sockets.push(adminSocket);
+    await waitForEvent(adminSocket, 'connect');
+
+    // 5. Socket.IO /admin vẫn từ chối nếu sai adminToken
+    const badSocket = ioClient(`${baseUrl}/admin`, {
+      auth: { adminToken: 'invalid-token' },
+      extraHeaders: { 'x-forwarded-for': '203.0.113.10' },
+      reconnection: false
+    });
+    sockets.push(badSocket);
+    const err = await waitForEvent(badSocket, 'connect_error');
+    assert.match(err.message, /Admin token/i);
+  } finally {
+    sockets.forEach((s) => s.close());
+    srv.io.close();
+    await new Promise((resolve) => srv.httpServer.close(resolve));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

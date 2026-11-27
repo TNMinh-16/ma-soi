@@ -36,7 +36,9 @@ function createAppServer(options = {}) {
   // === KHU VỰC ADMIN ===
   // Local: chỉ chấp nhận loopback, không có proxy header
   // Cloud (ADMIN_PASSWORD được set): bảo vệ bằng Basic Auth
-  const adminGuard = requireAdminAccess(process.env.ADMIN_PASSWORD);
+  const rawAdminPassword = options.adminPassword !== undefined ? options.adminPassword : process.env.ADMIN_PASSWORD;
+  const adminPassword = typeof rawAdminPassword === 'string' && rawAdminPassword.length > 0 ? rawAdminPassword : '';
+  const adminGuard = requireAdminAccess(adminPassword);
   app.use('/admin', adminGuard);
   app.use('/api/admin', adminGuard);
 
@@ -69,6 +71,7 @@ function createAppServer(options = {}) {
   const { gameEngine } = setupSocketIO({
     io,
     adminToken,
+    adminPassword,
     roomManager,
     roleManager,
     loadRoles,

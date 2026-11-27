@@ -34,6 +34,9 @@ function registerAdminHandlers({
   }
 
   function getDefaultBaseUrl() {
+    if (process.env.RENDER_EXTERNAL_URL) {
+      return process.env.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, '');
+    }
     const ips = getLocalIPv4Addresses();
     const preferredIp = ips[0]?.address || '127.0.0.1';
     return `http://${preferredIp}:${port}`;

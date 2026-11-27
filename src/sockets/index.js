@@ -21,6 +21,7 @@ function safeCompareToken(provided, expected) {
 function setupSocketIO({
   io,
   adminToken,
+  adminPassword,
   roomManager,
   roleManager,
   loadRoles,
@@ -31,15 +32,18 @@ function setupSocketIO({
   port
 }) {
   const adminNs = io.of('/admin');
+  const isCloudAdminMode = typeof adminPassword === 'string' && adminPassword.length > 0;
 
   adminNs.use((socket, next) => {
-    const check = verifyLocalAdminSource({
-      remoteAddress: socket.handshake.address,
-      headers: socket.handshake.headers
-    });
+    if (!isCloudAdminMode) {
+      const check = verifyLocalAdminSource({
+        remoteAddress: socket.handshake.address,
+        headers: socket.handshake.headers
+      });
 
-    if (!check.ok) {
-      return next(new Error(check.reason));
+      if (!check.ok) {
+        return next(new Error(check.reason));
+      }
     }
 
     const providedToken = socket.handshake.auth?.adminToken;

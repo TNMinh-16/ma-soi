@@ -192,10 +192,11 @@ function requireAdminAccess(adminPassword) {
           `<h1>401 - Cần xác thực Admin</h1><p>Vui lòng nhập mật khẩu Admin.</p></body></html>`
         );
       }
-      const encoded = auth.slice('Basic '.length);
+      const encoded = auth.slice('Basic '.length).trim();
       const decoded = Buffer.from(encoded, 'base64').toString('utf8');
-      const [user, ...rest] = decoded.split(':');
-      const pass = rest.join(':');
+      const sepIdx = decoded.indexOf(':');
+      const user = sepIdx >= 0 ? decoded.slice(0, sepIdx) : decoded;
+      const pass = sepIdx >= 0 ? decoded.slice(sepIdx + 1) : '';
       if (user === 'admin' && pass === adminPassword) {
         return next();
       }
