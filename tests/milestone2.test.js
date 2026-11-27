@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { io: ioClient } = require('socket.io-client');
 
@@ -91,11 +92,24 @@ const PLAYER_EVENTS = [
   'game:ended'
 ];
 
+function createTempDataDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'masoi-m2-'));
+  const srcDataDir = path.join(__dirname, '..', 'data');
+  for (const file of ['roles.json', 'config.json', 'history.json']) {
+    fs.copyFileSync(path.join(srcDataDir, file), path.join(dir, file));
+  }
+  return dir;
+}
+
 async function setupServerAndAdmin() {
-  const srv = createAppServer({ port: 0 });
+  const dataDir = createTempDataDir();
+  const srv = createAppServer({ port: 0, dataDir });
+  srv.httpServer.once('close', () => {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = srv.httpServer.address();
-  const baseUrl = `http://localhost:${port}`;
+  const baseUrl = `http://127.0.0.1:${port}`;
   const boot = await (await fetch(`${baseUrl}/api/admin/bootstrap`)).json();
 
   const adminSocket = ioClient(`${baseUrl}/admin`, {
@@ -103,7 +117,7 @@ async function setupServerAndAdmin() {
     reconnection: false
   });
   await waitForEvent(adminSocket, 'connect');
-  return { srv, baseUrl, adminSocket };
+  return { srv, baseUrl, adminSocket, dataDir };
 }
 
 test('Kiểm tra mọi ID DOM trong gameViews.js và adminApp.js đều tồn tại trong HTML', () => {
@@ -135,7 +149,7 @@ test('Chế độ ONLINE (Nickname): kiểm tra trùng tên/nickname khi đổi 
       maxPlayers: 4,
       settings: {
         minNightSeconds: 0.05,
-        nightSeconds: 0.2,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         phaseTransitionMs: 0
@@ -230,7 +244,7 @@ test('Chế độ ONLINE đầy đủ: Đêm (Bảo vệ, Sói đồng bộ, Ti�
         enableSpectatorForDead: true,
         tieRule: 'revote',
         minNightSeconds: 0.12,
-        nightSeconds: 0.6,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         phaseTransitionMs: 0
@@ -481,7 +495,7 @@ test('Chế độ ONLINE: hòa với Không vote (no_lynch), voteSeconds=0, tắ
         enableSpectatorForDead: false,
         tieRule: 'no_lynch',
         minNightSeconds: 0.15,
-        nightSeconds: 0.2,
+        nightSeconds: 0.8,
         discussionSeconds: 10,
         voteSeconds: 0,
         phaseTransitionMs: 0
@@ -597,6 +611,15 @@ test('Kiểm tra validate cài đặt Online và đuổi người khi đang reso
     });
     const err2 = await err2Wait;
     assert.match(err2.message, /cùng bằng 0/i);
+
+    // 2b. Không cho giá trị âm / NaN
+    const err3Wait = waitForEvent(adminSocket, 'admin:error');
+    adminSocket.emit('admin:update_settings', {
+      code,
+      settings: { minNightSeconds: -2, nightSeconds: 10 }
+    });
+    const err3 = await err3Wait;
+    assert.match(err3.message, /không âm/i);
 
     // 3. Đuổi người cuối cùng đang bị xung đột trong resolving_names -> tự đưa phòng về lobby
     const players = [];

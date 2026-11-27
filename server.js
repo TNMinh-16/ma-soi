@@ -70,6 +70,8 @@ function createAppServer(options = {}) {
     loadRoles,
     saveConfig,
     loadConfig,
+    loadHistory,
+    appendGameHistory,
     port
   });
 

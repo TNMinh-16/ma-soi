@@ -107,6 +107,12 @@ class RoomManager {
     }
 
     if (settings && typeof settings === 'object') {
+      if (room.status !== 'lobby' && room.status !== 'resolving_names') {
+        return {
+          ok: false,
+          error: 'Chỉ có thể thay đổi cài đặt phòng khi đang ở sảnh chờ.'
+        };
+      }
       const merged = {
         ...room.settings,
         ...settings
@@ -115,6 +121,18 @@ class RoomManager {
       const maxNight = Number(merged.nightSeconds ?? 25);
       const discSec = Number(merged.discussionSeconds ?? 120);
       const voteSec = Number(merged.voteSeconds ?? 45);
+      if (!Number.isFinite(minNight) || !Number.isFinite(maxNight) || minNight < 0 || maxNight < 0) {
+        return {
+          ok: false,
+          error: 'Thời gian lượt đêm phải là số hợp lệ không âm.'
+        };
+      }
+      if (!Number.isFinite(discSec) || !Number.isFinite(voteSec) || discSec < 0 || voteSec < 0) {
+        return {
+          ok: false,
+          error: 'Thời gian thảo luận và thời gian vote phải là số hợp lệ không âm.'
+        };
+      }
       if (minNight > maxNight) {
         return {
           ok: false,
@@ -127,6 +145,13 @@ class RoomManager {
           error: 'Thời gian thảo luận và thời gian vote không thể cùng bằng 0.'
         };
       }
+      if (!['off', 'admin', 'players'].includes(merged.voiceMode)) {
+        merged.voiceMode = 'off';
+      }
+      if (!['no_lynch', 'revote'].includes(merged.tieRule)) {
+        merged.tieRule = 'no_lynch';
+      }
+      merged.soundEnabled = merged.soundEnabled !== false;
       room.settings = merged;
     }
 

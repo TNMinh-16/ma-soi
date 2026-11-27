@@ -46,7 +46,7 @@
             : 'badge-success';
 
         cardEl.innerHTML = `
-          <div class="role-emoji">${currentRole.emoji || '🎭'}</div>
+          <div class="role-emoji">${escapeHtml(currentRole.emoji || '🎭')}</div>
           <div class="role-name">${escapeHtml(currentRole.name)}</div>
           <div class="badge ${teamClass} role-team">${global.UiHelpers.formatTeamLabel(currentRole.team)}</div>
           <div class="role-desc">${escapeHtml(currentRole.description || '')}</div>

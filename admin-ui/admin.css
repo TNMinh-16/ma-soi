@@ -48,7 +48,7 @@
   gap: 0.65rem;
   padding: 0.9rem;
   border-radius: var(--radius-md);
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
@@ -95,7 +95,7 @@
   gap: 0.6rem;
   padding: 0.55rem 0.75rem;
   border-radius: var(--radius-md);
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
@@ -135,7 +135,7 @@
   gap: 0.6rem;
   padding: 0.6rem 0.75rem;
   border-radius: 10px;
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
@@ -186,14 +186,14 @@
   gap: 0.6rem;
   padding: 0.65rem 0.8rem;
   border-radius: var(--radius-md);
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
 .role-form-card {
   padding: 1rem;
   border-radius: var(--radius-md);
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
@@ -211,7 +211,7 @@
   margin-bottom: 0.85rem;
   padding: 0.65rem 0.75rem;
   border-radius: 10px;
-  background: rgba(19, 27, 49, 0.7);
+  background: var(--bg-surface-2);
   border: 1px solid var(--border-color);
 }
 
@@ -230,8 +230,74 @@
   min-height: 18px;
 }
 
+/* Bảng thống kê & lịch sử ván đấu (Mốc 4) */
+.stats-tables-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.history-card {
+  border-radius: var(--radius-md);
+  background: var(--bg-panel-inset);
+  border: 1px solid var(--border-color);
+  padding: 0.75rem 0.9rem;
+}
+
+.history-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.history-detail-body {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.history-player-list {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.history-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.history-timeline {
+  font-size: 0.86rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+}
+
 @media (max-width: 900px) {
-  .role-editor-grid {
+  .role-editor-grid,
+  .stats-tables-grid {
     grid-template-columns: 1fr;
   }
 }

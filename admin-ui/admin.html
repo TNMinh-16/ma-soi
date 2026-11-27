@@ -15,9 +15,14 @@
         <p class="muted" style="margin:0.2rem 0 0;">Chỉ truy cập được trực tiếp từ máy chủ chạy server (localhost).</p>
       </div>
       <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <span id="admin-sky-badge" class="badge">🌙 Ban đêm</span>
+        <button id="btn-admin-sound" type="button" class="btn btn-sm btn-secondary">🔊 Âm thanh: BẬT</button>
+        <button id="btn-admin-test-tts" type="button" class="btn btn-sm btn-secondary">🗣️ Thử giọng đọc</button>
         <span id="admin-socket-badge" class="badge badge-warn">Đang xác thực...</span>
       </div>
     </header>
+
+    <div id="admin-tts-subtitle" class="alert alert-info tts-subtitle-banner hidden" role="status" aria-live="polite"></div>
 
     <div id="admin-error" class="alert alert-error hidden"></div>
 
@@ -146,11 +151,18 @@
             </select>
           </div>
           <div>
-            <label for="setting-voice-mode">Giọng đọc quản trò (Mốc 4)</label>
+            <label for="setting-voice-mode">Giọng đọc quản trò (tiếng Việt)</label>
             <select id="setting-voice-mode">
               <option value="off">Tắt</option>
               <option value="admin">Phát từ máy Admin (cả phòng nghe)</option>
               <option value="players">Phát trên từng điện thoại</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-sound-enabled">Hiệu ứng âm thanh</label>
+            <select id="setting-sound-enabled">
+              <option value="true">Bật (sói hú, gà gáy, chuông)</option>
+              <option value="false">Tắt</option>
             </select>
           </div>
           <div>
@@ -387,7 +399,7 @@
             </label>
           </div>
 
-          <p id="role-editor-status" class="muted" style="color:#34d399; min-height:1.2rem;"></p>
+          <p id="role-editor-status" class="muted" style="color:var(--badge-text-success); min-height:1.2rem;"></p>
 
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             <button type="submit" class="btn btn-success">💾 Lưu lá bài</button>
@@ -396,11 +408,84 @@
         </form>
       </div>
     </section>
+
+    <!-- LỊCH SỬ & THỐNG KÊ VÁN CHƠI (Lưu trong data/history.json) -->
+    <section id="stats-section" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <div>
+          <h2 style="margin:0;">📊 Lịch sử &amp; Thống kê ván chơi</h2>
+          <p class="muted" style="margin:0.2rem 0 0;">Tổng hợp kết quả các ván Online từ data/history.json (gom nhóm theo tên thật).</p>
+        </div>
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+          <span id="stats-summary-badge" class="badge">Tổng: 0 ván</span>
+          <button id="btn-refresh-stats" type="button" class="btn btn-sm btn-secondary">🔄 Làm mới thống kê</button>
+        </div>
+      </div>
+
+      <h3>👤 Thống kê theo Tên thật</h3>
+      <div class="table-scroll">
+        <table class="narrator-table">
+          <thead>
+            <tr>
+              <th>Tên thật</th>
+              <th>Số ván</th>
+              <th>Thắng</th>
+              <th>Thua</th>
+              <th>Sống cuối ván</th>
+              <th>Tỷ lệ thắng</th>
+            </tr>
+          </thead>
+          <tbody id="stats-players-body"></tbody>
+        </table>
+      </div>
+
+      <div class="stats-tables-grid">
+        <div>
+          <h3>⚔️ Thống kê theo Phe</h3>
+          <div class="table-scroll">
+            <table class="narrator-table">
+              <thead>
+                <tr>
+                  <th>Phe</th>
+                  <th>Ván thắng</th>
+                  <th>Tỷ lệ thắng ván</th>
+                  <th>Lượt thắng/Tổng</th>
+                </tr>
+              </thead>
+              <tbody id="stats-teams-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3>🎭 Thống kê theo Lá bài</h3>
+          <div class="table-scroll">
+            <table class="narrator-table">
+              <thead>
+                <tr>
+                  <th>Lá bài</th>
+                  <th>Số lượt</th>
+                  <th>Thắng</th>
+                  <th>Thua</th>
+                  <th>Tỷ lệ</th>
+                </tr>
+              </thead>
+              <tbody id="stats-roles-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <h3 style="margin-top:1.1rem;">📜 Lịch sử từng ván gần nhất</h3>
+      <div id="stats-history-list" class="history-list"></div>
+    </section>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/common/uiHelpers.js"></script>
+  <script src="/js/common/audio.js"></script>
   <script src="/admin/js/roleEditor.js"></script>
+  <script src="/admin/js/statsView.js"></script>
   <script src="/admin/js/adminApp.js"></script>
 </body>
 </html>

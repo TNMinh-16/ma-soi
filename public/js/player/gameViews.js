@@ -162,7 +162,7 @@
       }
 
       rolePeekCard.innerHTML = `
-        <div class="role-emoji">${myRole.emoji || '🎭'}</div>
+        <div class="role-emoji">${esc(myRole.emoji || '🎭')}</div>
         <div class="role-name">${esc(myRole.name)}</div>
         <div class="badge ${teamClass}" style="margin-bottom:0.7rem;">${global.UiHelpers.formatTeamLabel(myRole.team)}</div>
         <div class="role-desc" style="margin:0 auto;">${esc(myRole.description || '')}</div>
@@ -529,6 +529,19 @@
       }
 
       btnNightSkip.textContent = 'Bỏ qua';
+      btnNightSkip.classList.toggle('hidden', !step.allowSkip);
+      btnNightSkip.onclick = () => {
+        showError('');
+        socket.emit('player:night_action', {
+          stepRoleId: step.roleId,
+          action: 'skip',
+          targets: ['skip'],
+          confirm: true
+        });
+        nightOptionsEl.classList.add('hidden');
+        nightActionsRow.classList.add('hidden');
+        nightPrompt.textContent = 'Bạn đã chọn bỏ qua lượt này.';
+      };
 
       if (step.actionType === 'wolf_vote' && step.extra) {
         renderWolfSync(step.extra.wolfVotes, step.extra.wolfTeammates);
@@ -604,20 +617,6 @@
         nightOptionsEl.classList.add('hidden');
         nightActionsRow.classList.add('hidden');
         nightPrompt.textContent = 'Đã gửi lựa chọn. Chờ chuyển lượt...';
-      };
-
-      btnNightSkip.classList.toggle('hidden', !step.allowSkip);
-      btnNightSkip.onclick = () => {
-        showError('');
-        socket.emit('player:night_action', {
-          stepRoleId: step.roleId,
-          action: 'skip',
-          targets: ['skip'],
-          confirm: true
-        });
-        nightOptionsEl.classList.add('hidden');
-        nightActionsRow.classList.add('hidden');
-        nightPrompt.textContent = 'Bạn đã chọn bỏ qua lượt này.';
       };
     }
 
@@ -765,7 +764,7 @@
         .map(
           (r) => `
           <div class="player-list-item ${r.alive ? '' : 'is-dead'}" style="margin-bottom:0.35rem;">
-            <span>${r.emoji || '🎭'} <strong>${esc(r.displayName)}</strong></span>
+            <span>${esc(r.emoji || '🎭')} <strong>${esc(r.displayName)}</strong></span>
             <span class="badge">${esc(r.roleName)}</span>
           </div>
         `
@@ -798,7 +797,7 @@
 
       endedPlayersList.innerHTML = (data.revealedPlayers || [])
         .map((p) => {
-          const roleText = p.role ? `${p.role.emoji || ''} ${esc(p.role.name)}` : '?';
+          const roleText = p.role ? `${esc(p.role.emoji || '')} ${esc(p.role.name)}` : '?';
           const badge = p.won
             ? '<span class="badge badge-success">Thắng</span>'
             : '<span class="badge">Thua</span>';

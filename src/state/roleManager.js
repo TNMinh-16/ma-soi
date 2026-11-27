@@ -67,8 +67,10 @@ function sanitizeRolePayload(input, existingRole = null) {
       : null;
 
   const thirdPartyWinCondition =
-    team === 'third_party' && VALID_THIRD_PARTY_WIN.has(input?.thirdPartyWinCondition)
-      ? input.thirdPartyWinCondition
+    team === 'third_party'
+      ? VALID_THIRD_PARTY_WIN.has(input?.thirdPartyWinCondition)
+        ? input.thirdPartyWinCondition
+        : 'survive_to_end'
       : null;
 
   const role = {

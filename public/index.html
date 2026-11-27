@@ -13,9 +13,12 @@
       <div class="brand-title">🐺 <span>MA SÓI</span></div>
       <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
         <span id="conn-badge" class="badge badge-warn">Đang kết nối...</span>
+        <button id="btn-sound-toggle" type="button" class="btn btn-sm btn-secondary">🔊 Âm thanh: BẬT</button>
         <button id="btn-wakelock" type="button" class="btn btn-sm btn-secondary">🌙 Giữ sáng màn hình: TẮT</button>
       </div>
     </header>
+
+    <div id="player-tts-subtitle" class="alert alert-info tts-subtitle-banner hidden" role="status" aria-live="polite"></div>
 
     <!-- MÀN HÌNH 1: VÀO PHÒNG -->
     <section id="view-join" class="card">
@@ -229,7 +232,7 @@
       </div>
 
       <!-- CHẾ ĐỘ KHÁN GIẢ CHO NGƯỜI ĐÃ CHẾT -->
-      <div id="online-spectator-panel" class="card hidden" style="margin-top:0.85rem; background:rgba(88, 28, 135, 0.18);">
+      <div id="online-spectator-panel" class="card spectator-panel hidden">
         <h3>👻 Chế độ khán giả (chỉ người đã chết thấy)</h3>
         <div id="spectator-roles-list" style="margin-bottom:0.6rem;"></div>
         <div id="spectator-night-log" class="muted"></div>
@@ -258,6 +261,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/common/uiHelpers.js"></script>
+  <script src="/js/common/audio.js"></script>
   <script src="/js/common/socketClient.js"></script>
   <script src="/js/player/dealCardView.js"></script>
   <script src="/js/player/gameViews.js"></script>

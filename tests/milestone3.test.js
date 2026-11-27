@@ -104,7 +104,7 @@ async function setupWithTempData() {
   const srv = createAppServer({ port: 0, dataDir });
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = srv.httpServer.address();
-  const baseUrl = `http://localhost:${port}`;
+  const baseUrl = `http://127.0.0.1:${port}`;
   const boot = await (await fetch(`${baseUrl}/api/admin/bootstrap`)).json();
 
   const adminSocket = ioClient(`${baseUrl}/admin`, {
@@ -200,7 +200,7 @@ test('Form chỉnh lá bài trên Admin: Thêm, Sửa, Nhân bản, Xóa lưu ro
       maxPlayers: 4,
       settings: {
         minNightSeconds: 0.05,
-        nightSeconds: 0.25,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         phaseTransitionMs: 0
@@ -282,7 +282,7 @@ test('Vai đặc biệt: Phù thủy (cấm 2 bình/đêm, tự cứu, thuốc �
       settings: {
         enableSpectatorForDead: true,
         minNightSeconds: 0.05,
-        nightSeconds: 0.25,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         phaseTransitionMs: 0
@@ -434,7 +434,7 @@ test('Vai đặc biệt: Cupid ghép đôi khác phe + Thợ săn bắn khi ch�
       maxPlayers: 4,
       settings: {
         minNightSeconds: 0.05,
-        nightSeconds: 0.25,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         deathActionSeconds: 2,
@@ -548,7 +548,7 @@ test('Hồi quy Mốc 3: Chặn xóa vai đang chơi, Phe thứ ba last_standing
       maxPlayers: 4,
       settings: {
         minNightSeconds: 0.05,
-        nightSeconds: 0.2,
+        nightSeconds: 3,
         discussionSeconds: 10,
         voteSeconds: 10,
         deathActionSeconds: 2,

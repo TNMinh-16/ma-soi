@@ -2,8 +2,27 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { io: ioClient } = require('socket.io-client');
+
+function createTempDataDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'masoi-m1-'));
+  const srcDataDir = path.join(__dirname, '..', 'data');
+  for (const file of ['roles.json', 'config.json', 'history.json']) {
+    fs.copyFileSync(path.join(srcDataDir, file), path.join(dir, file));
+  }
+  return dir;
+}
+
+function createIsolatedAppServer() {
+  const dataDir = createTempDataDir();
+  const srv = createAppServer({ port: 0, dataDir });
+  srv.httpServer.once('close', () => {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+  return srv;
+}
 
 const { createAppServer } = require('../server');
 const { cleanDisplayName, normalizeNameForCompare } = require('../src/utils/text');
@@ -80,7 +99,7 @@ test('Chuẩn hóa tên và bỏ dấu tiếng Việt (kể cả đ/Đ và bỏ 
 });
 
 test('Bảo mật Admin HTTP & Socket.IO handshake chặn tunnel/proxy, IP LAN và Host lạ', async () => {
-  const srv = createAppServer({ port: 0 });
+  const srv = createIsolatedAppServer();
   await new Promise((resolve) => srv.httpServer.listen(0, '0.0.0.0', resolve));
   const { port } = srv.httpServer.address();
   const baseUrl = `http://localhost:${port}`;
@@ -111,6 +130,10 @@ test('Bảo mật Admin HTTP & Socket.IO handshake chặn tunnel/proxy, IP LAN v
       for (const p of ['/admin', '/admin/admin.html', '/admin/js/adminApp.js', '/api/admin/bootstrap']) {
         const res = await fetch(`${baseUrl}${p}`, { headers: badHeaders });
         assert.equal(res.status, 403, `Phải chặn 403 cho ${p} với header ${Object.keys(badHeaders)[0]}`);
+        if (p.startsWith('/api/')) {
+          const errJson = await res.json();
+          assert.ok(errJson.error, `API ${p} bị chặn phải trả JSON { error }`);
+        }
       }
     }
 
@@ -155,10 +178,10 @@ test('Bảo mật Admin HTTP & Socket.IO handshake chặn tunnel/proxy, IP LAN v
 });
 
 test('Luồng Mốc 1 đầy đủ: Tạo phòng, QR, khóa/mở, giữ chỗ, rời/đuổi, CHIA BÀI, chơi lại & đóng phòng cũ', async () => {
-  const srv = createAppServer({ port: 0 });
+  const srv = createIsolatedAppServer();
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = srv.httpServer.address();
-  const baseUrl = `http://localhost:${port}`;
+  const baseUrl = `http://127.0.0.1:${port}`;
 
   const sockets = [];
   try {

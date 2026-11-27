@@ -32,7 +32,9 @@
 
   // Thanh trạng thái trên cùng
   const connBadge = document.getElementById('conn-badge');
+  const soundToggleBtn = document.getElementById('btn-sound-toggle');
   const wakeBtn = document.getElementById('btn-wakelock');
+  const playerTtsSubtitle = document.getElementById('player-tts-subtitle');
 
   // Phần tử DOM Sảnh chờ
   const lobbyRoomCode = document.getElementById('lobby-room-code');
@@ -51,6 +53,47 @@
 
   let currentSession = null; // { code, sessionId, publicId, realName, nickname, displayName }
   let currentRoom = null;
+  let lastPlayedPhase = null;
+  let suppressReconnectPhaseSound = false;
+  let suppressReconnectEndedSound = false;
+
+  function applySkyTheme(mode) {
+    document.body.classList.remove('theme-night', 'theme-day', 'theme-dusk');
+    if (mode === 'day') {
+      document.body.classList.add('theme-day');
+    } else if (mode === 'dusk') {
+      document.body.classList.add('theme-dusk');
+    } else {
+      document.body.classList.add('theme-night');
+    }
+  }
+
+  function updateSoundButtonUi() {
+    if (!soundToggleBtn || !window.SoundEngine) return;
+    const muted = window.SoundEngine.isMuted();
+    soundToggleBtn.textContent = muted ? '🔇 Âm thanh: TẮT' : '🔊 Âm thanh: BẬT';
+    soundToggleBtn.className = muted ? 'btn btn-sm btn-secondary' : 'btn btn-sm btn-success';
+  }
+
+  // Mở khóa Web Audio ở lần chạm đầu tiên trên điện thoại
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      window.SoundEngine?.unlock();
+    },
+    { once: true }
+  );
+
+  if (soundToggleBtn && window.SoundEngine) {
+    updateSoundButtonUi();
+    soundToggleBtn.addEventListener('click', () => {
+      window.SoundEngine.unlock();
+      window.SoundEngine.toggleMuted();
+      updateSoundButtonUi();
+    });
+  }
+
+  applySkyTheme('night');
 
   const wakeManager = new window.UiHelpers.WakeLockManager(({ supported, active }) => {
     if (!wakeBtn) return;
@@ -89,6 +132,11 @@
     viewDeal.classList.toggle('hidden', viewName !== 'deal');
     viewOnline.classList.toggle('hidden', viewName !== 'online');
     viewEnded.classList.toggle('hidden', viewName !== 'ended');
+    if (viewName === 'ended') {
+      applySkyTheme('day');
+    } else if (viewName !== 'online') {
+      applySkyTheme('night');
+    }
     if (viewName !== 'deal') {
       dealCardCtrl.forceHide();
     }
@@ -259,7 +307,7 @@
     applyRoomMetaToJoinForm(meta);
   });
 
-  socket.on('player:joined', ({ sessionId, publicId, roomSnapshot, self }) => {
+  socket.on('player:joined', ({ sessionId, publicId, reconnected, roomSnapshot, self }) => {
     currentSession = {
       code: roomSnapshot.code,
       sessionId,
@@ -268,6 +316,8 @@
       nickname: self.nickname || '',
       displayName: self.displayName
     };
+    suppressReconnectPhaseSound = Boolean(reconnected && roomSnapshot.status === 'playing');
+    suppressReconnectEndedSound = Boolean(reconnected && roomSnapshot.status === 'ended');
     window.UiHelpers.savePlayerSession(roomSnapshot.code, currentSession);
 
     const targetUrl = `/?room=${encodeURIComponent(roomSnapshot.code)}`;
@@ -339,6 +389,10 @@
     }
     currentSession = null;
     currentRoom = null;
+    lastPlayedPhase = null;
+    suppressReconnectPhaseSound = false;
+    suppressReconnectEndedSound = false;
+    window.SoundEngine?.showSubtitleBanner(playerTtsSubtitle, '');
     onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
@@ -351,6 +405,10 @@
     }
     currentSession = null;
     currentRoom = null;
+    lastPlayedPhase = null;
+    suppressReconnectPhaseSound = false;
+    suppressReconnectEndedSound = false;
+    window.SoundEngine?.showSubtitleBanner(playerTtsSubtitle, '');
     onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
@@ -365,6 +423,10 @@
     }
     currentSession = null;
     currentRoom = null;
+    lastPlayedPhase = null;
+    suppressReconnectPhaseSound = false;
+    suppressReconnectEndedSound = false;
+    window.SoundEngine?.showSubtitleBanner(playerTtsSubtitle, '');
     onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
@@ -391,6 +453,7 @@
     const isInitialAssign = viewOnline.classList.contains('hidden');
     if (isInitialAssign) {
       onlineCtrl.reset();
+      lastPlayedPhase = null;
     }
     if (currentSession) {
       onlineCtrl.setSelfInfo({
@@ -410,12 +473,57 @@
 
   socket.on('game:death_prompt', (data) => {
     showView('online');
+    applySkyTheme('dusk');
+    if (currentRoom?.settings?.soundEnabled !== false) {
+      window.SoundEngine?.playBell();
+    }
     onlineCtrl.handleDeathPrompt(data);
   });
 
   socket.on('game:phase_changed', (data) => {
     showView('online');
+    const prevPhase = lastPlayedPhase;
+    lastPlayedPhase = data.phase;
+    const silentHydrate = suppressReconnectPhaseSound;
+    suppressReconnectPhaseSound = false;
+
+    if (data.phase === 'night') {
+      applySkyTheme('night');
+      if (!silentHydrate && prevPhase !== 'night' && currentRoom?.settings?.soundEnabled !== false) {
+        window.SoundEngine?.playWolfHowl();
+      }
+    } else if (data.phase === 'death_action') {
+      applySkyTheme('dusk');
+      if (!silentHydrate && prevPhase !== 'death_action' && currentRoom?.settings?.soundEnabled !== false) {
+        window.SoundEngine?.playBell();
+      }
+    } else {
+      applySkyTheme('day');
+      if (!silentHydrate && currentRoom?.settings?.soundEnabled !== false) {
+        if (data.phase === 'day_discussion' && prevPhase !== 'day_discussion') {
+          window.SoundEngine?.playRoosterCrow();
+        } else if ((data.phase === 'day_vote' || data.phase === 'day_revote') && prevPhase !== data.phase) {
+          if (prevPhase === 'night' || prevPhase === 'death_action') {
+            window.SoundEngine?.playRoosterCrow();
+          } else {
+            window.SoundEngine?.playBell();
+          }
+        }
+      }
+    }
+
     onlineCtrl.updatePhase(data);
+  });
+
+  socket.on('game:tts_speak', ({ text, category }) => {
+    if (!window.SoundEngine || !text) return;
+    const shouldInterrupt = ['night_start', 'day_morning', 'day_discussion'].includes(category);
+    window.SoundEngine.speakVietnamese(text, {
+      interrupt: shouldInterrupt,
+      onSubtitle: (msg, meta) => {
+        window.SoundEngine.showSubtitleBanner(playerTtsSubtitle, msg, meta);
+      }
+    });
   });
 
   socket.on('game:night_step', (data) => {
@@ -455,11 +563,26 @@
   });
 
   socket.on('game:ended', (data) => {
+    lastPlayedPhase = 'ended';
+    const silentEnded = suppressReconnectEndedSound;
+    suppressReconnectEndedSound = false;
     onlineCtrl.renderEndedSummary(data);
     showView('ended');
+    if (!silentEnded && !data.forcedByAdmin && currentRoom?.settings?.soundEnabled !== false && window.SoundEngine) {
+      const me = (data.revealedPlayers || []).find((p) => p.publicId === currentSession?.publicId);
+      if (me?.won) {
+        window.SoundEngine.playVictory();
+      } else {
+        window.SoundEngine.playDefeat();
+      }
+    }
   });
 
   socket.on('game:reset_to_lobby', () => {
+    lastPlayedPhase = null;
+    suppressReconnectPhaseSound = false;
+    suppressReconnectEndedSound = false;
+    window.SoundEngine?.showSubtitleBanner(playerTtsSubtitle, '');
     dealCardCtrl.clear();
     onlineCtrl.reset();
     if (currentRoom) {

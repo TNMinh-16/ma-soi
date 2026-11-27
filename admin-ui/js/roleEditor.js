@@ -115,7 +115,7 @@
             <div class="role-card-item">
               <div>
                 <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                  <span style="font-size:1.35rem;">${role.emoji || '🎭'}</span>
+                  <span style="font-size:1.35rem;">${esc(role.emoji || '🎭')}</span>
                   <strong>${esc(role.name)}</strong>
                   <span class="badge ${teamClass}" style="font-size:0.72rem;">${global.UiHelpers.formatTeamLabel(role.team)}</span>
                 </div>

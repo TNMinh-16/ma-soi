@@ -5,6 +5,10 @@
   const esc = window.UiHelpers.escapeHtml;
 
   const adminSocketBadge = document.getElementById('admin-socket-badge');
+  const adminSkyBadge = document.getElementById('admin-sky-badge');
+  const btnAdminSound = document.getElementById('btn-admin-sound');
+  const btnAdminTestTts = document.getElementById('btn-admin-test-tts');
+  const adminTtsSubtitle = document.getElementById('admin-tts-subtitle');
   const adminErrorBox = document.getElementById('admin-error');
   const createModeSelect = document.getElementById('create-mode');
   const createNameModeWrap = document.getElementById('create-name-mode-wrap');
@@ -39,6 +43,7 @@
   const onlineSettingsCard = document.getElementById('online-settings-card');
   const settingNameMode = document.getElementById('setting-name-mode');
   const settingVoiceMode = document.getElementById('setting-voice-mode');
+  const settingSoundEnabled = document.getElementById('setting-sound-enabled');
   const settingDayChat = document.getElementById('setting-day-chat');
   const settingSpectator = document.getElementById('setting-spectator');
   const settingTieRule = document.getElementById('setting-tie-rule');
@@ -67,14 +72,70 @@
 
   let adminSocket = null;
   let roleEditorCtrl = null;
+  let statsViewCtrl = null;
   let allRoles = [];
   let currentRoom = null;
   let lastRenderedRoomCode = null;
+  let lastAdminMonitorPhase = null;
+  let hasHydratedAdminState = false;
   let onlineSettingsDirty = false;
   let pendingSettingsSaveToast = false;
   let serverPort = 3000;
   let narratorReveal = false;
   let monitorTimerInterval = null;
+
+  function applyAdminSkyTheme(phase) {
+    document.body.classList.remove('theme-night', 'theme-day', 'theme-dusk');
+    if (phase === 'day_discussion' || phase === 'day_vote' || phase === 'day_revote' || phase === 'ended') {
+      document.body.classList.add('theme-day');
+      if (adminSkyBadge) adminSkyBadge.textContent = '☀️ Ban ngày';
+    } else if (phase === 'death_action') {
+      document.body.classList.add('theme-dusk');
+      if (adminSkyBadge) adminSkyBadge.textContent = '🌇 Thợ săn bắn';
+    } else {
+      document.body.classList.add('theme-night');
+      if (adminSkyBadge) adminSkyBadge.textContent = '🌙 Ban đêm';
+    }
+  }
+
+  function updateAdminSoundUi() {
+    if (!btnAdminSound || !window.SoundEngine) return;
+    const muted = window.SoundEngine.isMuted();
+    btnAdminSound.textContent = muted ? '🔇 Âm thanh: TẮT' : '🔊 Âm thanh: BẬT';
+    btnAdminSound.className = muted ? 'btn btn-sm btn-secondary' : 'btn btn-sm btn-success';
+  }
+
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      window.SoundEngine?.unlock();
+    },
+    { once: true }
+  );
+
+  if (btnAdminSound && window.SoundEngine) {
+    updateAdminSoundUi();
+    btnAdminSound.addEventListener('click', () => {
+      window.SoundEngine.unlock();
+      window.SoundEngine.toggleMuted();
+      updateAdminSoundUi();
+    });
+  }
+
+  if (btnAdminTestTts && window.SoundEngine) {
+    btnAdminTestTts.addEventListener('click', () => {
+      window.SoundEngine.unlock();
+      window.SoundEngine.playBell();
+      window.SoundEngine.speakVietnamese('Xin chào cả làng. Thử giọng đọc quản trò tiếng Việt.', {
+        interrupt: true,
+        onSubtitle: (msg, meta) => {
+          window.SoundEngine.showSubtitleBanner(adminTtsSubtitle, msg, meta);
+        }
+      });
+    });
+  }
+
+  applyAdminSkyTheme('night');
 
   function showError(msg) {
     if (!msg) {
@@ -111,7 +172,7 @@
       const matched = Array.from(selectNetworkIp.options).some((opt) => opt.value === currentBaseUrl);
       if (matched) {
         selectNetworkIp.value = currentBaseUrl;
-      } else {
+      } else if (document.activeElement !== inputCustomBaseUrl) {
         inputCustomBaseUrl.value = currentBaseUrl;
       }
     }
@@ -148,7 +209,7 @@
               <strong>${esc(p.realName)}</strong>
               ${p.nickname ? `<span class="muted"> (${esc(p.nickname)})</span>` : ''}
               <span class="muted" style="margin-left:0.4rem;">• ${status}${lifeText}</span>
-              ${p.nameConflictMessage ? `<div class="muted" style="color:#fb7185;">⚠️ ${esc(p.nameConflictMessage)}</div>` : ''}
+              ${p.nameConflictMessage ? `<div class="muted" style="color:var(--badge-text-danger);">⚠️ ${esc(p.nameConflictMessage)}</div>` : ''}
             </div>
             ${
               canKick
@@ -189,7 +250,7 @@
         return `
           <div class="deck-item">
             <div class="deck-item-info">
-              <span style="font-size:1.4rem;">${role.emoji || '🎭'}</span>
+              <span style="font-size:1.4rem;">${esc(role.emoji || '🎭')}</span>
               <div>
                 <div style="font-weight:700;">${esc(role.name)}</div>
                 <span class="badge ${teamClass}" style="font-size:0.72rem;">${window.UiHelpers.formatTeamLabel(role.team)}</span>
@@ -253,6 +314,7 @@
     if (shouldSyncValues) {
       settingNameMode.value = room.nameMode || 'real_name';
       settingVoiceMode.value = s.voiceMode || 'off';
+      if (settingSoundEnabled) settingSoundEnabled.value = String(s.soundEnabled !== false);
       settingDayChat.value = String(s.enableDayChat !== false);
       settingSpectator.value = String(s.enableSpectatorForDead !== false);
       settingTieRule.value = s.tieRule || 'no_lynch';
@@ -266,6 +328,7 @@
     [
       settingNameMode,
       settingVoiceMode,
+      settingSoundEnabled,
       settingDayChat,
       settingSpectator,
       settingTieRule,
@@ -274,9 +337,11 @@
       settingDiscussionSec,
       settingVoteSec,
       btnSaveOnlineSettings
-    ].forEach((el) => {
-      el.disabled = locked;
-    });
+    ]
+      .filter(Boolean)
+      .forEach((el) => {
+        el.disabled = locked;
+      });
   }
 
   function renderOnlineMonitor(room) {
@@ -284,6 +349,35 @@
     const show = room.mode === 'online' && Boolean(mon);
     onlineMonitorPanel.classList.toggle('hidden', !show);
     clearInterval(monitorTimerInterval);
+
+    const nextPhase = show ? mon.phase : 'night';
+    applyAdminSkyTheme(nextPhase);
+
+    if (show) {
+      if (!hasHydratedAdminState) {
+        lastAdminMonitorPhase = nextPhase;
+      } else if (nextPhase !== lastAdminMonitorPhase) {
+        const prevPhase = lastAdminMonitorPhase;
+        lastAdminMonitorPhase = nextPhase;
+        if (room.settings?.soundEnabled !== false && window.SoundEngine) {
+          if (nextPhase === 'night') {
+            window.SoundEngine.playWolfHowl();
+          } else if (nextPhase === 'day_discussion' && prevPhase !== 'day_discussion') {
+            window.SoundEngine.playRoosterCrow();
+          } else if (nextPhase === 'day_vote' && prevPhase === 'night') {
+            window.SoundEngine.playRoosterCrow();
+          } else if (nextPhase === 'day_vote' || nextPhase === 'day_revote' || nextPhase === 'death_action') {
+            window.SoundEngine.playBell();
+          } else if (nextPhase === 'ended' && !mon.winner?.winnerTeam?.includes('aborted') && mon.winner?.winnerTeam !== 'aborted') {
+            window.SoundEngine.playVictory();
+          }
+        }
+      }
+    } else {
+      lastAdminMonitorPhase = null;
+    }
+    hasHydratedAdminState = true;
+
     if (!show) return;
 
     const phaseNames = {
@@ -348,7 +442,7 @@
     if (isVisible) {
       narratorTableBody.innerHTML = room.players
         .map((p) => {
-          const roleText = p.role ? `${p.role.emoji || ''} ${esc(p.role.name)}` : 'Chưa chia';
+          const roleText = p.role ? `${esc(p.role.emoji || '')} ${esc(p.role.name)}` : 'Chưa chia';
           const teamText = p.role ? window.UiHelpers.formatTeamLabel(p.role.team) : '-';
           const nameLabel = p.nickname ? `${esc(p.nickname)} (${esc(p.realName)})` : esc(p.realName);
           return `
@@ -403,6 +497,7 @@
   [
     settingNameMode,
     settingVoiceMode,
+    settingSoundEnabled,
     settingDayChat,
     settingSpectator,
     settingTieRule,
@@ -410,14 +505,16 @@
     settingNightSec,
     settingDiscussionSec,
     settingVoteSec
-  ].forEach((el) => {
-    el.addEventListener('change', () => {
-      onlineSettingsDirty = true;
+  ]
+    .filter(Boolean)
+    .forEach((el) => {
+      el.addEventListener('change', () => {
+        onlineSettingsDirty = true;
+      });
+      el.addEventListener('input', () => {
+        onlineSettingsDirty = true;
+      });
     });
-    el.addEventListener('input', () => {
-      onlineSettingsDirty = true;
-    });
-  });
 
   btnCreateRoom.addEventListener('click', () => {
     showError('');
@@ -440,6 +537,7 @@
       nameMode: settingNameMode.value,
       settings: {
         voiceMode: settingVoiceMode.value,
+        soundEnabled: settingSoundEnabled ? settingSoundEnabled.value === 'true' : true,
         enableDayChat: settingDayChat.value === 'true',
         enableSpectatorForDead: settingSpectator.value === 'true',
         tieRule: settingTieRule.value,
@@ -565,9 +663,31 @@
         roleEditorCtrl.renderList(allRoles);
       }
 
+      if (window.StatsView) {
+        statsViewCtrl = window.StatsView.createStatsView({ socket: adminSocket });
+      }
+
       adminSocket.on('connect', () => {
         adminSocketBadge.textContent = '🟢 Admin nội bộ đã kết nối';
         adminSocketBadge.className = 'badge badge-success';
+        adminSocket.emit('admin:get_stats');
+      });
+
+      adminSocket.on('admin:tts_speak', ({ text, category }) => {
+        if (!window.SoundEngine || !text) return;
+        const shouldInterrupt = ['night_start', 'day_morning', 'day_discussion'].includes(category);
+        window.SoundEngine.speakVietnamese(text, {
+          interrupt: shouldInterrupt,
+          onSubtitle: (msg, meta) => {
+            window.SoundEngine.showSubtitleBanner(adminTtsSubtitle, msg, meta);
+          }
+        });
+      });
+
+      adminSocket.on('admin:stats_data', (summary) => {
+        if (statsViewCtrl) {
+          statsViewCtrl.renderStats(summary);
+        }
       });
 
       adminSocket.on('connect_error', (err) => {

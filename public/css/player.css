@@ -14,6 +14,11 @@
   justify-content: space-between;
   gap: 0.5rem;
   flex-wrap: wrap;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
 }
 
 .brand-title {
@@ -70,8 +75,8 @@
   justify-content: space-between;
   padding: 0.6rem 0.8rem;
   border-radius: 10px;
-  background: rgba(9, 13, 26, 0.55);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: var(--bg-panel-inset);
+  border: 1px solid var(--border-color);
 }
 
 .player-list-item.is-me {
@@ -115,6 +120,7 @@
   border-radius: 22px;
   border: 2px solid rgba(56, 189, 248, 0.35);
   background: linear-gradient(155deg, #1b2644 0%, #0d1324 100%);
+  color: #f8fafc;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
@@ -214,7 +220,7 @@
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  color: var(--badge-text-warn);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
@@ -243,7 +249,12 @@
   padding: 1.6rem 1.2rem;
   border-radius: 20px;
   background: linear-gradient(155deg, #271b3d 0%, #111827 100%);
+  color: #f8fafc;
   border: 2px solid var(--accent-warn);
+}
+
+.role-peek-card .muted {
+  color: #94a3b8;
 }
 
 .night-box {
@@ -251,7 +262,12 @@
   border-radius: var(--radius-md);
   background: linear-gradient(170deg, #0b1227 0%, #070b18 100%);
   border: 1px solid rgba(56, 189, 248, 0.25);
+  color: #f8fafc;
   text-align: center;
+}
+
+.night-box .muted {
+  color: #94a3b8;
 }
 
 .night-options-grid {
@@ -287,7 +303,7 @@
   gap: 0.5rem;
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
 }
 
@@ -299,7 +315,7 @@
   margin-top: 0.9rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
-  background: rgba(9, 13, 26, 0.65);
+  background: var(--bg-panel-inset);
   padding: 0.75rem;
 }
 
@@ -346,9 +362,15 @@
 .timeline-item {
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
-  background: rgba(9, 13, 26, 0.55);
+  background: var(--bg-panel-inset);
   border: 1px solid var(--border-color);
   font-size: 0.92rem;
+}
+
+.spectator-panel {
+  margin-top: 0.85rem;
+  background: var(--bg-panel-inset);
+  border-color: rgba(168, 85, 247, 0.45);
 }
 
 @media (max-width: 400px) {

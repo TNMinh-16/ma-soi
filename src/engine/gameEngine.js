@@ -19,11 +19,14 @@ const { cleanDisplayName } = require('../utils/text');
  * Hỗ trợ dữ liệu lá bài tùy chỉnh, dây chuyền cái chết (Thợ săn, Cupid, Hầu gái) và Phe thứ ba.
  */
 class GameEngine {
-  constructor({ io, roomManager, loadRoles, broadcastRoomState }) {
+  constructor({ io, roomManager, loadRoles, appendGameHistory, broadcastRoomState, onAdminTts, onStatsUpdated }) {
     this.io = io;
     this.roomManager = roomManager;
     this.loadRoles = loadRoles;
+    this.appendGameHistory = appendGameHistory;
     this.broadcastRoomState = broadcastRoomState;
+    this.onAdminTts = onAdminTts;
+    this.onStatsUpdated = onStatsUpdated;
     this.roomTimers = new Map();
   }
 
@@ -232,6 +235,31 @@ class GameEngine {
     });
   }
 
+  /**
+   * Phát lời đọc quản trò tiếng Việt theo cài đặt voiceMode của phòng ('off' | 'admin' | 'players').
+   * Tuyệt đối không đưa thông tin bí mật (vai trò hay danh tính người đang hành động) vào lời đọc công khai.
+   */
+  emitTtsCue(room, text, category = 'phase') {
+    if (!room || !text) return;
+    const mode = room.settings?.voiceMode || 'off';
+    if (mode === 'off') return;
+    const payload = {
+      text: String(text),
+      category,
+      dayNumber: room.currentGame?.dayNumber || 1,
+      phase: room.currentGame?.phase || ''
+    };
+    if (mode === 'admin') {
+      if (typeof this.onAdminTts === 'function') {
+        this.onAdminTts(payload);
+      }
+      return;
+    }
+    if (mode === 'players') {
+      this.io.to(`room:${room.code}`).emit('game:tts_speak', payload);
+    }
+  }
+
   beginNight(room) {
     const game = room.currentGame;
     if (!game || room.status !== 'playing') return;
@@ -248,6 +276,7 @@ class GameEngine {
     game.phaseEndsAt = null;
 
     this.emitPhaseChanged(room);
+    this.emitTtsCue(room, `Đêm thứ ${game.dayNumber} bắt đầu. Cả làng hãy nhắm mắt lại.`, 'night_start');
     this.broadcastSpectatorState(room);
     this.broadcastRoomState(room.code);
 
@@ -334,6 +363,7 @@ class GameEngine {
       }
     }
 
+    this.emitTtsCue(room, `Mời ${currentStep.label} thức dậy.`, 'night_step');
     this.broadcastSpectatorState(room);
     this.broadcastRoomState(room.code);
 
@@ -534,6 +564,7 @@ class GameEngine {
       game.lastAnnouncement = `🏹 ${hunter.displayName} là Thợ săn! Trước khi ngã xuống, họ đang chọn 1 người để bắn kéo theo...`;
 
       this.emitPhaseChanged(room);
+      this.emitTtsCue(room, `${hunter.displayName} là Thợ săn! Hãy chờ Thợ săn chọn mục tiêu bắn kéo theo.`, 'death_action');
       this.broadcastSpectatorState(room);
       this.broadcastRoomState(room.code);
 
@@ -661,7 +692,9 @@ class GameEngine {
     game.dayVotes = { round: 1, candidates: null, ballots: {} };
 
     const discussionSec = Math.max(0, Number(room.settings.discussionSeconds ?? 120));
+    const morningSpeech = game.lastAnnouncement || `Trời sáng rồi! Ngày thứ ${game.dayNumber} bắt đầu.`;
     if (discussionSec === 0) {
+      this.emitTtsCue(room, morningSpeech, 'day_morning');
       this.beginDayVote(room);
       return;
     }
@@ -672,6 +705,7 @@ class GameEngine {
 
     this.emitPhaseChanged(room);
     this.emitVoteProgress(room);
+    this.emitTtsCue(room, `${morningSpeech} Bắt đầu thời gian thảo luận.`, 'day_discussion');
     this.broadcastSpectatorState(room);
     this.broadcastRoomState(room.code);
 
@@ -696,6 +730,7 @@ class GameEngine {
     game.lastAnnouncement = `Ngày ${game.dayNumber}: Hết giờ thảo luận — hãy chốt phiếu bầu!`;
 
     this.emitPhaseChanged(room);
+    this.emitTtsCue(room, `Mời cả làng chốt phiếu bầu cho ngày thứ ${game.dayNumber}.`, 'day_vote');
     this.emitVoteProgress(room);
     this.broadcastRoomState(room.code);
 
@@ -830,6 +865,7 @@ class GameEngine {
         game.lastAnnouncement = `Bỏ phiếu lại giữa: ${tiedPlayers.map((id) => playersByPub.get(id)?.displayName).join(', ')} (hoặc Không vote).`;
 
         this.emitPhaseChanged(room);
+        this.emitTtsCue(room, game.lastAnnouncement, 'day_revote');
         this.emitVoteProgress(room);
         this.broadcastRoomState(room.code);
 
@@ -861,6 +897,7 @@ class GameEngine {
     };
     game.timeline.push(timelineEntry);
     game.lastAnnouncement = resultMessage;
+    this.emitTtsCue(room, resultMessage, 'vote_result');
 
     this.io.to(`room:${room.code}`).emit('game:vote_update', {
       votedCount: alivePlayers.length,
@@ -890,7 +927,15 @@ class GameEngine {
     this.processDeathQueue(room, initialDeaths, {
       timelineEntry,
       justLynchedPlayer: lynchedPlayer,
-      onComplete: () => {
+      onComplete: (finalDeaths) => {
+        const extraDeaths = lynchedPlayer
+          ? finalDeaths.filter((d) => d.publicId !== lynchedPlayer.publicId)
+          : finalDeaths;
+        if (extraDeaths.length > 0) {
+          const extraMsg = `Kết thúc ngày ${game.dayNumber}: Kéo theo ${extraDeaths.map((d) => d.displayName).join(', ')} cũng đã bị loại!`;
+          game.lastAnnouncement = extraMsg;
+          this.emitTtsCue(room, extraMsg, 'vote_result');
+        }
         this.broadcastRoomState(room.code);
         const transitionMs = Number(room.settings.phaseTransitionMs ?? 2500);
         const nextNight = () => {
@@ -1106,6 +1151,42 @@ class GameEngine {
       timeline: game.timeline
     });
 
+    if (!forcedByAdmin && game.winner.winnerTeam !== 'aborted') {
+      this.emitTtsCue(room, game.winner.winnerLabel, 'game_ended');
+      if (typeof this.appendGameHistory === 'function') {
+        const gameRecord = {
+          id: `game_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+          roomCode: room.code,
+          mode: room.mode,
+          nameMode: room.nameMode,
+          startedAt: game.startedAt,
+          endedAt: game.endedAt,
+          daysCount: game.dayNumber,
+          winnerTeam: game.winner.winnerTeam,
+          winnerLabel: game.winner.winnerLabel,
+          players: revealedPlayers.map((p) => ({
+            realName: p.realName,
+            nickname: p.nickname || null,
+            summaryName: p.summaryName,
+            initialRoleId: p.initialRoleId,
+            finalRoleId: p.role?.id || p.initialRoleId,
+            roleName: p.role?.name || p.initialRoleId,
+            roleEmoji: p.role?.emoji || '🎭',
+            team: p.role?.team || 'villager',
+            alive: Boolean(p.alive),
+            won: Boolean(p.won)
+          })),
+          timeline: game.timeline || []
+        };
+        try {
+          this.appendGameHistory(gameRecord);
+          this.onStatsUpdated?.();
+        } catch (err) {
+          console.error('[gameEngine] Không thể lưu lịch sử ván vào history.json:', err.message);
+        }
+      }
+    }
+
     this.broadcastRoomState(room.code);
   }
 
@@ -1188,6 +1269,7 @@ class GameEngine {
       socket.emit('game:ended', {
         winnerTeam: game.winner?.winnerTeam || 'aborted',
         winnerLabel: game.winner?.winnerLabel || 'Ván đã kết thúc',
+        forcedByAdmin: game.winner?.winnerTeam === 'aborted',
         revealedPlayers,
         timeline: game.timeline
       });

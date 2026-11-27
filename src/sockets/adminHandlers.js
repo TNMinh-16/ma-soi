@@ -1,4 +1,5 @@
 const { suggestDeckForPlayerCount } = require('../state/rolePresets');
+const { buildStatsSummary } = require('../state/statsManager');
 const { dealCardsForRoom } = require('../engine/dealMode');
 const { getLocalIPv4Addresses } = require('../utils/network');
 
@@ -14,11 +15,22 @@ function registerAdminHandlers({
   loadRoles,
   saveConfig,
   loadConfig,
+  loadHistory,
   port,
   broadcastRoomState
 }) {
   const narratorRevealMap = new Map();
   const baseUrlPerRoom = new Map();
+
+  function emitAdminStats(targetSocket = null) {
+    if (typeof loadHistory !== 'function') return;
+    const summary = buildStatsSummary(loadHistory(), loadRoles());
+    if (targetSocket) {
+      targetSocket.emit('admin:stats_data', summary);
+    } else {
+      adminNs.emit('admin:stats_data', summary);
+    }
+  }
 
   function getDefaultBaseUrl() {
     const ips = getLocalIPv4Addresses();
@@ -55,6 +67,7 @@ function registerAdminHandlers({
     if (activeRoom) {
       await emitAdminRoomState(socket, activeRoom);
     }
+    emitAdminStats(socket);
 
     // Tạo phòng mới
     socket.on('admin:create_room', async (payload = {}) => {
@@ -326,10 +339,17 @@ function registerAdminHandlers({
       if (active) {
         await emitAdminRoomState(null, active);
       }
+      emitAdminStats();
+    });
+
+    // Lấy thống kê & lịch sử các ván đã chơi
+    socket.on('admin:get_stats', () => {
+      if (!socket.data.isVerifiedAdmin) return;
+      emitAdminStats(socket);
     });
   });
 
-  return { emitAdminRoomState };
+  return { emitAdminRoomState, emitAdminStats };
 }
 
 module.exports = {

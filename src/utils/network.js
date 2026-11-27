@@ -17,7 +17,10 @@ const PROXY_HEADERS = [
   'x-real-ip',
   'true-client-ip',
   'via',
-  'x-cluster-client-ip'
+  'x-cluster-client-ip',
+  'ngrok-skip-browser-warning',
+  'x-ngrok-client-ip',
+  'fly-client-ip'
 ];
 
 // Kiểm tra địa chỉ IP có phải loopback (máy nội bộ) hay không
@@ -113,7 +116,8 @@ function requireLocalAdmin(req, res, next) {
 
   if (!check.ok) {
     res.status(403);
-    if (req.path.startsWith('/api/')) {
+    const fullUrl = req.originalUrl || req.url || req.path || '';
+    if (fullUrl.startsWith('/api/')) {
       return res.json({ error: check.reason });
     }
     return res.send(

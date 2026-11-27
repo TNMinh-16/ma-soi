@@ -1,8 +1,12 @@
 /* Biến màu và nền tảng Mobile-First (100% offline, không dùng font/CDN ngoài) */
-:root {
+:root,
+body.theme-night {
+  --bg-page: radial-gradient(circle at top, #172342 0%, #090d1a 70%);
   --bg-night: #090d1a;
   --bg-surface: #131b31;
   --bg-surface-2: #1c2745;
+  --bg-panel-inset: rgba(9, 13, 26, 0.55);
+  --bg-input: #0b1122;
   --border-color: rgba(148, 163, 184, 0.2);
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
@@ -10,9 +14,47 @@
   --accent-danger: #e11d48;
   --accent-warn: #f59e0b;
   --accent-success: #10b981;
+  --badge-text-success: #34d399;
+  --badge-text-warn: #fbbf24;
+  --badge-text-danger: #fb7185;
+  --alert-error-bg: rgba(225, 29, 72, 0.16);
+  --alert-error-border: rgba(225, 29, 72, 0.45);
+  --alert-error-text: #fecdd3;
+  --alert-info-bg: rgba(56, 189, 248, 0.14);
+  --alert-info-border: rgba(56, 189, 248, 0.4);
+  --alert-info-text: #bae6fd;
   --radius-md: 12px;
   --radius-lg: 18px;
   --shadow-card: 0 14px 35px rgba(0, 0, 0, 0.45);
+}
+
+/* Hiệu ứng ban ngày sáng rõ khi trời sáng / thảo luận / bỏ phiếu */
+body.theme-day {
+  --bg-page: linear-gradient(180deg, #0284c7 0%, #38bdf8 36%, #e0f2fe 78%, #fef3c7 100%);
+  --bg-night: #e0f2fe;
+  --bg-surface: rgba(255, 255, 255, 0.94);
+  --bg-surface-2: #e2e8f0;
+  --bg-panel-inset: #f1f5f9;
+  --bg-input: #ffffff;
+  --border-color: rgba(15, 23, 42, 0.14);
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --accent-primary: #0284c7;
+  --badge-text-success: #047857;
+  --badge-text-warn: #b45309;
+  --badge-text-danger: #be123c;
+  --alert-error-bg: rgba(225, 29, 72, 0.1);
+  --alert-error-border: rgba(225, 29, 72, 0.35);
+  --alert-error-text: #9f1239;
+  --alert-info-bg: rgba(14, 165, 233, 0.14);
+  --alert-info-border: rgba(2, 132, 199, 0.35);
+  --alert-info-text: #075985;
+  --shadow-card: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+/* Chuyển cảnh hoàng hôn / căng thẳng lúc Thợ săn ngắm bắn */
+body.theme-dusk {
+  --bg-page: linear-gradient(180deg, #3b0764 0%, #7f1d1d 55%, #090d1a 100%);
 }
 
 * {
@@ -24,11 +66,13 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: radial-gradient(circle at top, #172342 0%, var(--bg-night) 70%);
+  background: var(--bg-page);
+  background-attachment: fixed;
   color: var(--text-main);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   -webkit-tap-highlight-color: transparent;
+  transition: background 0.7s ease, color 0.3s ease;
 }
 
 .hidden {
@@ -69,7 +113,7 @@ textarea {
   padding: 0.7rem 0.9rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
-  background: #0b1122;
+  background: var(--bg-input);
   color: var(--text-main);
   font-size: 1rem;
   font-family: inherit;
@@ -159,19 +203,19 @@ textarea:focus {
 
 .badge-success {
   background: rgba(16, 185, 129, 0.16);
-  color: #34d399;
+  color: var(--badge-text-success);
   border-color: rgba(16, 185, 129, 0.35);
 }
 
 .badge-warn {
   background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  color: var(--badge-text-warn);
   border-color: rgba(245, 158, 11, 0.35);
 }
 
 .badge-danger {
   background: rgba(225, 29, 72, 0.18);
-  color: #fb7185;
+  color: var(--badge-text-danger);
   border-color: rgba(225, 29, 72, 0.4);
 }
 
@@ -183,15 +227,22 @@ textarea:focus {
 }
 
 .alert-error {
-  background: rgba(225, 29, 72, 0.16);
-  border: 1px solid rgba(225, 29, 72, 0.45);
-  color: #fecdd3;
+  background: var(--alert-error-bg);
+  border: 1px solid var(--alert-error-border);
+  color: var(--alert-error-text);
 }
 
 .alert-info {
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #bae6fd;
+  background: var(--alert-info-bg);
+  border: 1px solid var(--alert-info-border);
+  color: var(--alert-info-text);
+}
+
+.tts-subtitle-banner {
+  margin-bottom: 0;
+  font-weight: 600;
+  white-space: pre-line;
+  border-left: 4px solid var(--accent-primary);
 }
 
 .muted {

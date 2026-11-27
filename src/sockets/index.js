@@ -18,7 +18,18 @@ function safeCompareToken(provided, expected) {
  * - '/' cho người chơi
  * - '/admin' bắt buộc qua xác thực localhost + không proxy header + adminToken ngay tại handshake
  */
-function setupSocketIO({ io, adminToken, roomManager, roleManager, loadRoles, saveConfig, loadConfig, port }) {
+function setupSocketIO({
+  io,
+  adminToken,
+  roomManager,
+  roleManager,
+  loadRoles,
+  saveConfig,
+  loadConfig,
+  loadHistory,
+  appendGameHistory,
+  port
+}) {
   const adminNs = io.of('/admin');
 
   adminNs.use((socket, next) => {
@@ -59,7 +70,14 @@ function setupSocketIO({ io, adminToken, roomManager, roleManager, loadRoles, sa
     io,
     roomManager,
     loadRoles,
-    broadcastRoomState
+    appendGameHistory,
+    broadcastRoomState,
+    onAdminTts: (payload) => {
+      adminNs.emit('admin:tts_speak', payload);
+    },
+    onStatsUpdated: () => {
+      adminHooks?.emitAdminStats?.();
+    }
   });
 
   adminHooks = registerAdminHandlers({
@@ -71,6 +89,7 @@ function setupSocketIO({ io, adminToken, roomManager, roleManager, loadRoles, sa
     loadRoles,
     saveConfig,
     loadConfig,
+    loadHistory,
     port,
     broadcastRoomState
   });
