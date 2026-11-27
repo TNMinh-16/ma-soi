@@ -1,0 +1,99 @@
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const { requireLocalAdmin, getLocalIPv4Addresses } = require('./src/utils/network');
+const { loadRoles, loadConfig, saveConfig } = require('./src/utils/storage');
+const { RoomManager } = require('./src/state/roomManager');
+const { setupSocketIO } = require('./src/sockets');
+
+function createAppServer(options = {}) {
+  const config = loadConfig();
+  const port = Number(options.port ?? process.env.PORT ?? config.port ?? 3000);
+
+  // Token bí mật ngẫu nhiên mỗi lần khởi chạy server, chỉ cấp qua endpoint Admin hợp lệ
+  const adminToken = crypto.randomBytes(32).toString('hex');
+
+  const app = express();
+  const httpServer = http.createServer(app);
+  const io = new Server(httpServer, {
+    cors: false
+  });
+
+  app.use(express.json());
+  // Không tự tin tưởng proxy headers để tránh giả mạo IP
+  app.set('trust proxy', false);
+
+  const roomManager = new RoomManager({ loadRoles, loadConfig });
+
+  // === KHU VỰC ADMIN (CHỈ TRUY CẬP TỪ CHÍNH MÁY CHỦ, CHẶN PROXY/TUNNEL) ===
+  app.use('/admin', requireLocalAdmin);
+  app.use('/api/admin', requireLocalAdmin);
+
+  // Endpoint trả token xác thực Socket.IO + dữ liệu khởi tạo cho trang Admin
+  app.get('/api/admin/bootstrap', (req, res) => {
+    res.json({
+      adminToken,
+      port,
+      networkIps: getLocalIPv4Addresses(),
+      roles: loadRoles(),
+      config: loadConfig()
+    });
+  });
+
+  // Phục vụ trang Admin từ thư mục riêng ngoài public/
+  app.get('/admin', (req, res) => {
+    res.sendFile(path.join(__dirname, 'admin-ui', 'admin.html'));
+  });
+  app.use('/admin', express.static(path.join(__dirname, 'admin-ui')));
+
+  // === KHU VỰC NGƯỜI CHƠI (CÔNG KHAI QUA HOTSPOT / ĐƯỜNG HẦM) ===
+  app.use(express.static(path.join(__dirname, 'public')));
+
+  // Thiết lập Socket.IO cho người chơi & Admin
+  setupSocketIO({
+    io,
+    adminToken,
+    roomManager,
+    loadRoles,
+    saveConfig,
+    loadConfig,
+    port
+  });
+
+  return {
+    app,
+    httpServer,
+    io,
+    port,
+    adminToken,
+    roomManager
+  };
+}
+
+// Chỉ tự động lắng nghe cổng khi chạy trực tiếp `node server.js`
+if (require.main === module) {
+  const { httpServer, port } = createAppServer();
+  httpServer.listen(port, '0.0.0.0', () => {
+    const ips = getLocalIPv4Addresses();
+    console.log('====================================================');
+    console.log('  🐺 SERVER MA SÓI ĐÃ KHỞI ĐỘNG!');
+    console.log(`  🔐 Trang Admin (chỉ trên máy này): http://localhost:${port}/admin`);
+    if (ips.length > 0) {
+      console.log('  📱 Link cho bạn bè cùng Wi-Fi / Hotspot:');
+      ips.forEach((item) => {
+        const tag = item.isVirtual ? ' [ảo]' : '';
+        console.log(`     - http://${item.address}:${port} (${item.name}${tag})`);
+      });
+    } else {
+      console.log(`  📱 Link nội bộ: http://127.0.0.1:${port}`);
+    }
+    console.log('====================================================');
+  });
+}
+
+module.exports = {
+  createAppServer
+};

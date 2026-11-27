@@ -1,0 +1,224 @@
+{
+  "roles": [
+    {
+      "id": "cupid",
+      "name": "Cupid",
+      "emoji": "💘",
+      "team": "villager",
+      "description": "Đêm đầu tiên chọn 2 người ghép đôi (có thể chọn chính mình). Một người chết thì người kia chết theo. Nếu ghép Sói và Dân, hai người thành phe thứ ba Cặp đôi.",
+      "nightOrder": 10,
+      "activeNights": "first_only",
+      "actionType": "matchmake",
+      "actionParams": {
+        "targetCount": 2,
+        "allowSelf": true,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "cupid"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "maid",
+      "name": "Hầu gái",
+      "emoji": "🛎️",
+      "team": "villager",
+      "description": "Đêm đầu tiên chọn 1 Chủ nhân. Khi Chủ nhân chết vì bất kỳ nguyên nhân nào, Hầu gái lập tức thừa kế vai và phe của Chủ nhân.",
+      "nightOrder": 15,
+      "activeNights": "first_only",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "maid"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "guard",
+      "name": "Bảo vệ",
+      "emoji": "🛡️",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người để bảo vệ khỏi bị Ma sói cắn đêm đó (được tự bảo vệ, không được bảo vệ cùng 1 người 2 đêm liên tiếp).",
+      "nightOrder": 20,
+      "activeNights": "every",
+      "actionType": "protect",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": true,
+        "allowSameConsecutive": false,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "werewolf",
+      "name": "Ma sói",
+      "emoji": "🐺",
+      "team": "werewolf",
+      "description": "Mỗi đêm cùng đồng bọn Ma sói bỏ phiếu chọn 1 nạn nhân để cắn.",
+      "nightOrder": 30,
+      "activeNights": "every",
+      "actionType": "wolf_vote",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "seer",
+      "name": "Tiên tri",
+      "emoji": "🔮",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người để soi xem người đó thuộc phe Ma sói hay không phải Ma sói.",
+      "nightOrder": 40,
+      "activeNights": "every",
+      "actionType": "inspect_role",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "witch",
+      "name": "Phù thủy",
+      "emoji": "🧪",
+      "team": "villager",
+      "description": "Có 1 bình thuốc cứu và 1 bình thuốc độc dùng cho cả ván. Biết ai bị Sói cắn đêm nay; không được dùng cả 2 bình trong cùng 1 đêm.",
+      "nightOrder": 50,
+      "activeNights": "every",
+      "actionType": "witch_potions",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": true,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 1,
+        "killUses": 1,
+        "revealMode": "team",
+        "specialHandler": "witch"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "little_girl",
+      "name": "Cô bé",
+      "emoji": "👧",
+      "team": "villager",
+      "description": "Mỗi đêm nhận một manh mối: \"Một trong hai người này là Ma sói: X, Y\" (1 sói thật và 1 người không phải sói).",
+      "nightOrder": 60,
+      "activeNights": "every",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "little_girl"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "hunter",
+      "name": "Thợ săn",
+      "emoji": "🏹",
+      "team": "villager",
+      "description": "Khi chết vì bất kỳ nguyên nhân nào, Thợ săn lập tức được bắn kéo theo 1 người chơi còn sống.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "shoot_on_death",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "half_wolf",
+      "name": "Bán sói",
+      "emoji": "🌗",
+      "team": "villager",
+      "description": "Thuộc phe Dân làng. Nếu bị Ma sói cắn mà không được bảo vệ hoặc cứu, Bán sói không chết mà hóa thành Ma sói từ đêm sau.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "half_wolf"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "villager",
+      "name": "Dân làng",
+      "emoji": "🧑‍🌾",
+      "team": "villager",
+      "description": "Không có kỹ năng ban đêm. Ban ngày hãy suy luận, thảo luận và bỏ phiếu tìm ra Ma sói.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    }
+  ]
+}

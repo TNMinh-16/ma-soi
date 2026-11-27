@@ -1,0 +1,18 @@
+{
+  "name": "ma-soi-nhom-ban",
+  "version": "1.0.0",
+  "description": "Web game Ma Sói cho nhóm bạn chạy trên mạng nội bộ hoặc đường hầm, giao diện tiếng Việt",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

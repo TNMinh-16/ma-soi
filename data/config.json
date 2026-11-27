@@ -1,0 +1,17 @@
+{
+  "port": 3000,
+  "defaultMode": "deal",
+  "defaultNameMode": "real_name",
+  "defaultMaxPlayers": 8,
+  "settings": {
+    "voiceMode": "off",
+    "enableDayChat": true,
+    "enableSpectatorForDead": true,
+    "tieRule": "no_lynch",
+    "minNightSeconds": 5,
+    "nightSeconds": 25,
+    "discussionSeconds": 120,
+    "voteSeconds": 45,
+    "soundEnabled": true
+  }
+}

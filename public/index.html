@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ma Sói — Tham gia phòng</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/player.css" />
+</head>
+<body>
+  <main class="player-shell">
+    <header class="player-topbar">
+      <div class="brand-title">🐺 <span>MA SÓI</span></div>
+      <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+        <span id="conn-badge" class="badge badge-warn">Đang kết nối...</span>
+        <button id="btn-wakelock" type="button" class="btn btn-sm btn-secondary">🌙 Giữ sáng màn hình: TẮT</button>
+      </div>
+    </header>
+
+    <!-- MÀN HÌNH 1: VÀO PHÒNG -->
+    <section id="view-join" class="card">
+      <h2>Vào phòng chơi</h2>
+      <p class="muted">Nhập mã phòng từ màn hình chủ phòng (hoặc quét mã QR để điền tự động).</p>
+
+      <div id="resume-box" class="alert alert-info hidden">
+        <p style="margin-bottom:0.5rem;">Bạn có phiên chơi trước đó chưa rời phòng:</p>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button id="btn-resume-last" type="button" class="btn btn-sm btn-primary"></button>
+          <button id="btn-clear-resume" type="button" class="btn btn-sm btn-secondary">Bỏ qua</button>
+        </div>
+      </div>
+
+      <div id="join-error" class="alert alert-error hidden"></div>
+
+      <form id="join-form">
+        <div class="form-group">
+          <label for="input-room-code">Mã phòng (4–6 ký tự)</label>
+          <input
+            id="input-room-code"
+            class="code-input"
+            type="text"
+            maxlength="6"
+            autocomplete="off"
+            placeholder="VD: MS4K9"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="input-real-name">Tên của bạn</label>
+          <input
+            id="input-real-name"
+            type="text"
+            maxlength="30"
+            autocomplete="off"
+            placeholder="Nhập tên để mọi người nhận ra bạn"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Vào phòng</button>
+      </form>
+    </section>
+
+    <!-- MÀN HÌNH 2: SẢNH CHỜ -->
+    <section id="view-lobby" class="card hidden">
+      <div class="room-banner">
+        <div>
+          <div class="muted">Mã phòng</div>
+          <div id="lobby-room-code" class="room-code-pill">-----</div>
+        </div>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.35rem;">
+          <span id="lobby-mode-badge" class="badge">Chế độ: Chia bài</span>
+          <span id="lobby-lock-badge" class="badge badge-success">🔓 Đang mở</span>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+        <h3 style="margin:0;">Người chơi trong phòng</h3>
+        <span id="lobby-player-count" class="badge">0 / 8 người</span>
+      </div>
+
+      <ul id="lobby-player-list" class="player-list"></ul>
+
+      <p class="muted" style="margin-top:0.85rem; text-align:center;">
+        Đang chờ chủ phòng khóa phòng và bắt đầu chia bài...
+      </p>
+
+      <button id="btn-leave-room" type="button" class="btn btn-secondary btn-block" style="margin-top:0.65rem;">
+        Rời phòng
+      </button>
+    </section>
+
+    <!-- MÀN HÌNH 3: CHẾ ĐỘ 1 - CHIA BÀI -->
+    <section id="view-deal" class="card hidden">
+      <div class="room-banner">
+        <div>
+          <div class="muted">Phòng <strong id="deal-room-code"></strong></div>
+          <div id="deal-player-name" style="font-weight:800; font-size:1.05rem;"></div>
+        </div>
+        <span class="badge badge-warn">Chế độ Chia bài</span>
+      </div>
+
+      <div class="deal-stage">
+        <div id="deal-secret-card" class="secret-card" role="button" aria-label="Nhấn giữ để xem lá bài của bạn">
+          <div class="card-back-icon">🃏</div>
+          <div class="card-hold-hint">Đang chờ chia bài...</div>
+        </div>
+
+        <p id="deal-status-text" class="privacy-note">Lá bài đang úp an toàn.</p>
+
+        <div class="deal-actions">
+          <button id="btn-quick-hide" type="button" class="btn btn-danger btn-block">
+            🙈 Ẩn nhanh
+          </button>
+        </div>
+
+        <p class="privacy-note">
+          Quản trò ngoài đời sẽ điều phối ván chơi bằng lời. Lá bài sẽ tự úp lại nếu bạn thả tay, chuyển ứng dụng hoặc xoay màn hình.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/common/uiHelpers.js"></script>
+  <script src="/js/common/socketClient.js"></script>
+  <script src="/js/player/dealCardView.js"></script>
+  <script src="/js/player/playerApp.js"></script>
+</body>
+</html>

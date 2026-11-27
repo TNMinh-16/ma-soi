@@ -1,0 +1,164 @@
+/* Giao diện Trang Admin (trên máy chủ nội bộ) */
+.admin-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+}
+
+.room-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--radius-md);
+  background: rgba(9, 13, 26, 0.55);
+  border: 1px solid var(--border-color);
+}
+
+.qr-image {
+  width: 210px;
+  height: 210px;
+  border-radius: 12px;
+  background: #fff;
+  padding: 6px;
+}
+
+.big-code {
+  font-size: 2rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: var(--accent-primary);
+}
+
+.join-link-box {
+  width: 100%;
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.join-link-box input {
+  min-height: 40px;
+  font-size: 0.88rem;
+}
+
+.deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.deck-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgba(9, 13, 26, 0.55);
+  border: 1px solid var(--border-color);
+}
+
+.deck-item-info {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.deck-qty-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.deck-qty-ctrl input {
+  width: 58px;
+  min-height: 36px;
+  text-align: center;
+  padding: 0.25rem;
+  font-weight: 700;
+}
+
+.admin-player-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.admin-player-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(9, 13, 26, 0.55);
+  border: 1px solid var(--border-color);
+}
+
+.narrator-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+}
+
+.narrator-table th,
+.narrator-table td {
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.narrator-table th {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ma Sói — Bảng điều khiển Admin</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <main class="admin-shell">
+    <header class="admin-header">
+      <div>
+        <h1 style="margin:0; font-size:1.35rem;">🐺 Ma Sói — Trang Quản Trị (Admin)</h1>
+        <p class="muted" style="margin:0.2rem 0 0;">Chỉ truy cập được trực tiếp từ máy chủ chạy server (localhost).</p>
+      </div>
+      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <span id="admin-socket-badge" class="badge badge-warn">Đang xác thực...</span>
+      </div>
+    </header>
+
+    <div id="admin-error" class="alert alert-error hidden"></div>
+
+    <!-- TẠO PHÒNG MỚI -->
+    <section class="card">
+      <h2>Tạo phòng chơi</h2>
+      <div class="form-row">
+        <div>
+          <label for="create-mode">Chế độ chơi</label>
+          <select id="create-mode">
+            <option value="deal">Chế độ 1: CHIA BÀI (chơi trực tiếp, có quản trò thật)</option>
+            <option value="online" disabled>Chế độ 2: ONLINE HOÀN TOÀN (mở ở Mốc 2)</option>
+          </select>
+        </div>
+        <div>
+          <label for="create-max-players">Số người chơi tối đa (4–20)</label>
+          <input id="create-max-players" type="number" min="4" max="20" value="8" />
+        </div>
+      </div>
+
+      <div id="create-name-mode-wrap" class="hidden" style="margin-bottom:0.85rem;">
+        <label for="create-name-mode">Kiểu tên trong chế độ Online</label>
+        <select id="create-name-mode">
+          <option value="real_name">Tên thật</option>
+          <option value="nickname">Nickname (ẩn danh trong ván)</option>
+        </select>
+      </div>
+
+      <button id="btn-create-room" type="button" class="btn btn-primary">
+        ➕ Tạo phòng mới & Sinh mã QR
+      </button>
+    </section>
+
+    <!-- KHU VỰC QUẢN LÝ PHÒNG ĐANG HOẠT ĐỘNG -->
+    <section id="room-dashboard" class="room-dashboard hidden">
+      <div class="admin-grid">
+        <!-- CỘT 1: MÃ PHÒNG & QR -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h2 style="margin:0;">Mời bạn vào phòng</h2>
+            <span id="display-room-status" class="badge"></span>
+          </div>
+
+          <div class="qr-panel">
+            <div class="muted">Mã phòng</div>
+            <div id="display-room-code" class="big-code">-----</div>
+            <img id="qr-image" class="qr-image" alt="Mã QR vào phòng Ma Sói" />
+            <div class="join-link-box">
+              <input id="join-url-input" type="text" readonly />
+              <button id="btn-copy-link" type="button" class="btn btn-sm btn-secondary">Sao chép</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <label for="select-network-ip">Chọn IP Wi-Fi / Hotspot tạo QR</label>
+            <select id="select-network-ip"></select>
+          </div>
+          <div style="margin-top:0.65rem;">
+            <label for="input-custom-base-url">Hoặc nhập link đường hầm (nếu chơi từ xa)</label>
+            <div style="display:flex; gap:0.5rem;">
+              <input id="input-custom-base-url" type="text" placeholder="VD: https://ten-tunnel.trycloudflare.com" />
+              <button id="btn-update-qr" type="button" class="btn btn-secondary">Đổi QR</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CỘT 2: NGƯỜI CHƠI TRONG PHÒNG -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h2 style="margin:0;">Danh sách người chơi</h2>
+            <span id="admin-player-count" class="badge">0 / 8 người</span>
+          </div>
+
+          <div class="form-row" style="align-items:end;">
+            <div>
+              <label for="edit-max-players">Giới hạn tối đa (4–20)</label>
+              <div style="display:flex; gap:0.45rem;">
+                <input id="edit-max-players" type="number" min="4" max="20" value="8" />
+                <button id="btn-apply-max-players" type="button" class="btn btn-secondary">Lưu</button>
+              </div>
+            </div>
+            <div>
+              <button id="btn-toggle-lock" type="button" class="btn btn-secondary btn-block">
+                🔒 Khóa phòng
+              </button>
+            </div>
+          </div>
+
+          <ul id="admin-player-list" class="admin-player-list"></ul>
+        </div>
+
+        <!-- CỘT 3: BỘ BÀI & ĐIỀU KHIỂN -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+            <h2 style="margin:0;">Bộ vai & Chia bài</h2>
+            <span id="deck-counter-badge" class="badge badge-warn">Tổng lá bài: 0 / 0 người</span>
+          </div>
+
+          <button id="btn-suggest-deck" type="button" class="btn btn-secondary btn-block" style="margin-bottom:0.8rem;">
+            ✨ Gợi ý bộ vai theo số người
+          </button>
+
+          <div id="deck-list" class="deck-list"></div>
+
+          <div style="display:flex; flex-direction:column; gap:0.6rem; margin-top:0.95rem;">
+            <button id="btn-start-game" type="button" class="btn btn-success btn-block">
+              🃏 Chia bài ngay
+            </button>
+            <button id="btn-reset-lobby" type="button" class="btn btn-warn btn-block hidden">
+              🔄 Chơi ván mới (về sảnh chờ)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BẢNG VAI DÀNH CHO QUẢN TRÒ (MẶC ĐỊNH ẨN) -->
+      <div id="narrator-panel" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0;">Bảng vai dành cho Quản trò</h2>
+            <p class="muted" style="margin:0.2rem 0 0;">Mặc định ẩn để Admin có thể chơi cùng. Bấm để xem nếu bạn làm Quản trò.</p>
+          </div>
+          <button id="btn-toggle-narrator" type="button" class="btn btn-secondary">
+            👁️ Hiện bảng vai (dành cho Quản trò)
+          </button>
+        </div>
+
+        <div id="narrator-table-wrap" class="hidden">
+          <table class="narrator-table">
+            <thead>
+              <tr>
+                <th>Người chơi</th>
+                <th>Vai trò</th>
+                <th>Phe</th>
+              </tr>
+            </thead>
+            <tbody id="narrator-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/common/uiHelpers.js"></script>
+  <script src="/admin/js/adminApp.js"></script>
+</body>
+</html>
