@@ -1,5 +1,5 @@
 /**
- * Điều phối màn hình phía điện thoại Người chơi (Mốc 1: Vào phòng, giữ chỗ, Chế độ CHIA BÀI).
+ * Điều phối màn hình phía điện thoại Người chơi (Mốc 1: Chia bài + Mốc 2: Chế độ Online).
  */
 (function initPlayerApp() {
   const socket = window.SocketClient.createPlayerSocket();
@@ -7,16 +7,28 @@
   // Các khu vực màn hình
   const viewJoin = document.getElementById('view-join');
   const viewLobby = document.getElementById('view-lobby');
+  const viewNameConflict = document.getElementById('view-name-conflict');
   const viewDeal = document.getElementById('view-deal');
+  const viewOnline = document.getElementById('view-online');
+  const viewEnded = document.getElementById('view-ended');
 
   // Phần tử DOM màn Vào phòng
   const joinForm = document.getElementById('join-form');
   const inputRoomCode = document.getElementById('input-room-code');
   const inputRealName = document.getElementById('input-real-name');
+  const joinNicknameGroup = document.getElementById('join-nickname-group');
+  const inputNickname = document.getElementById('input-nickname');
   const joinErrorBox = document.getElementById('join-error');
   const resumeBox = document.getElementById('resume-box');
   const btnResumeLast = document.getElementById('btn-resume-last');
   const btnClearResume = document.getElementById('btn-clear-resume');
+
+  // Form sửa tên khi bị báo xung đột trước ván
+  const conflictForm = document.getElementById('conflict-form');
+  const conflictErrorBox = document.getElementById('conflict-error');
+  const conflictRealName = document.getElementById('conflict-real-name');
+  const conflictNicknameGroup = document.getElementById('conflict-nickname-group');
+  const conflictNickname = document.getElementById('conflict-nickname');
 
   // Thanh trạng thái trên cùng
   const connBadge = document.getElementById('conn-badge');
@@ -37,8 +49,7 @@
   const btnQuickHide = document.getElementById('btn-quick-hide');
   const dealStatusText = document.getElementById('deal-status-text');
 
-  // Trạng thái hiện tại của người chơi
-  let currentSession = null; // { code, sessionId, realName, displayName }
+  let currentSession = null; // { code, sessionId, publicId, realName, nickname, displayName }
   let currentRoom = null;
 
   const wakeManager = new window.UiHelpers.WakeLockManager(({ supported, active }) => {
@@ -69,37 +80,58 @@
     statusTextEl: dealStatusText
   });
 
+  const onlineCtrl = window.GameViews.createOnlineGameController({ socket });
+
   function showView(viewName) {
     viewJoin.classList.toggle('hidden', viewName !== 'join');
     viewLobby.classList.toggle('hidden', viewName !== 'lobby');
+    viewNameConflict.classList.toggle('hidden', viewName !== 'conflict');
     viewDeal.classList.toggle('hidden', viewName !== 'deal');
+    viewOnline.classList.toggle('hidden', viewName !== 'online');
+    viewEnded.classList.toggle('hidden', viewName !== 'ended');
     if (viewName !== 'deal') {
       dealCardCtrl.forceHide();
     }
   }
 
-  function showJoinError(msg) {
+  function showJoinError(msg, field) {
     if (!msg) {
       joinErrorBox.classList.add('hidden');
       joinErrorBox.textContent = '';
       return;
     }
+    if (field === 'nickname') {
+      joinNicknameGroup.classList.remove('hidden');
+      inputNickname.required = true;
+    }
     joinErrorBox.textContent = msg;
     joinErrorBox.classList.remove('hidden');
+  }
+
+  function applyRoomMetaToJoinForm(meta) {
+    if (!meta) return;
+    const needNick = meta.mode === 'online' && meta.nameMode === 'nickname';
+    joinNicknameGroup.classList.toggle('hidden', !needNick);
+    inputNickname.required = needNick;
   }
 
   function renderLobby(roomSnapshot) {
     if (!roomSnapshot) return;
     currentRoom = roomSnapshot;
     lobbyRoomCode.textContent = roomSnapshot.code;
-    lobbyModeBadge.textContent = roomSnapshot.mode === 'deal' ? 'Chế độ: Chia bài' : 'Chế độ: Online';
+    if (roomSnapshot.mode === 'online') {
+      lobbyModeBadge.textContent =
+        roomSnapshot.nameMode === 'nickname' ? 'Online • Nickname' : 'Online • Tên thật';
+    } else {
+      lobbyModeBadge.textContent = 'Chế độ: Chia bài';
+    }
     lobbyLockBadge.textContent = roomSnapshot.locked ? '🔒 Đã khóa' : '🔓 Đang mở';
     lobbyLockBadge.className = `badge ${roomSnapshot.locked ? 'badge-warn' : 'badge-success'}`;
     lobbyPlayerCount.textContent = `${roomSnapshot.playerCount} / ${roomSnapshot.maxPlayers} người`;
 
     lobbyPlayerList.innerHTML = roomSnapshot.players
       .map((p) => {
-        const isMe = currentSession && p.sessionId === currentSession.sessionId;
+        const isMe = currentSession && p.publicId === currentSession.publicId;
         const dotClass = p.connected ? 'dot-online' : 'dot-offline';
         const statusText = p.connected ? 'Đang online' : 'Mất kết nối';
         return `
@@ -118,15 +150,24 @@
     btnLeaveRoom.classList.toggle('hidden', roomSnapshot.status !== 'lobby');
   }
 
-  function attemptJoin({ code, sessionId, realName }) {
+  function attemptJoin({ code, sessionId, realName, nickname }) {
     showJoinError('');
     const upperCode = String(code || '').trim().toUpperCase();
     socket.emit('player:join_room', {
       code: upperCode,
       sessionId: sessionId || undefined,
-      realName
+      realName,
+      nickname
     });
   }
+
+  // Tự kiểm tra kiểu phòng khi gõ mã phòng (để tự hiện ô Nickname nếu phòng dùng Nickname)
+  inputRoomCode.addEventListener('input', () => {
+    const code = inputRoomCode.value.trim().toUpperCase();
+    if (code.length >= 4) {
+      socket.emit('player:check_room', { code });
+    }
+  });
 
   // Đọc tham số ?room= từ QR hoặc tải lại trang
   const urlParams = new URLSearchParams(window.location.search);
@@ -134,9 +175,11 @@
 
   if (queryRoom) {
     inputRoomCode.value = queryRoom;
+    socket.emit('player:check_room', { code: queryRoom });
     const saved = window.UiHelpers.loadPlayerSession(queryRoom);
     if (saved && saved.sessionId) {
       inputRealName.value = saved.realName || '';
+      if (saved.nickname) inputNickname.value = saved.nickname;
       currentSession = { code: queryRoom, ...saved };
     }
   } else {
@@ -150,7 +193,8 @@
         attemptJoin({
           code: lastRoom,
           sessionId: lastSaved.sessionId,
-          realName: lastSaved.realName
+          realName: lastSaved.realName,
+          nickname: lastSaved.nickname
         });
       };
       btnClearResume.onclick = () => {
@@ -160,26 +204,31 @@
     }
   }
 
-  // Gửi form vào phòng
   joinForm.addEventListener('submit', (e) => {
     e.preventDefault();
     wakeManager.enable();
     const code = inputRoomCode.value.trim().toUpperCase();
     const realName = inputRealName.value.trim().replace(/\s+/g, ' ');
+    const nickname = inputNickname.value.trim().replace(/\s+/g, ' ');
     const saved = window.UiHelpers.loadPlayerSession(code);
 
-    // Chỉ tái sử dụng sessionId nếu khớp đúng tên cũ trong phòng này
     const savedName = (saved?.realName || '').trim().replace(/\s+/g, ' ');
-    const sessionId = saved && saved.sessionId && (!realName || savedName === realName) ? saved.sessionId : undefined;
-    attemptJoin({ code, sessionId, realName });
+    const sessionId =
+      saved && saved.sessionId && (!realName || savedName === realName) ? saved.sessionId : undefined;
+    attemptJoin({ code, sessionId, realName, nickname });
+  });
+
+  conflictForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    socket.emit('player:update_names', {
+      realName: conflictRealName.value,
+      nickname: conflictNickname.value
+    });
   });
 
   btnLeaveRoom.addEventListener('click', () => {
     if (!currentSession) return;
-    socket.emit('player:leave_room', {
-      code: currentSession.code,
-      sessionId: currentSession.sessionId
-    });
+    socket.emit('player:leave_room');
   });
 
   // === SỰ KIỆN SOCKET.IO ===
@@ -187,12 +236,16 @@
     connBadge.textContent = '🟢 Đã kết nối';
     connBadge.className = 'badge badge-success';
 
-    // Tự động khôi phục vị trí nếu vừa mất Wi-Fi hoặc vừa tải lại trang có ?room=
+    if (inputRoomCode.value.trim().length >= 4) {
+      socket.emit('player:check_room', { code: inputRoomCode.value.trim().toUpperCase() });
+    }
+
     if (currentSession && currentSession.code && currentSession.sessionId) {
       attemptJoin({
         code: currentSession.code,
         sessionId: currentSession.sessionId,
-        realName: currentSession.realName
+        realName: currentSession.realName,
+        nickname: currentSession.nickname
       });
     }
   });
@@ -202,16 +255,21 @@
     connBadge.className = 'badge badge-warn';
   });
 
-  socket.on('player:joined', ({ sessionId, roomSnapshot, self }) => {
+  socket.on('player:room_meta', ({ meta }) => {
+    applyRoomMetaToJoinForm(meta);
+  });
+
+  socket.on('player:joined', ({ sessionId, publicId, roomSnapshot, self }) => {
     currentSession = {
       code: roomSnapshot.code,
       sessionId,
+      publicId: self.publicId || publicId,
       realName: self.realName,
+      nickname: self.nickname || '',
       displayName: self.displayName
     };
     window.UiHelpers.savePlayerSession(roomSnapshot.code, currentSession);
 
-    // Gắn ?room=CODE lên thanh địa chỉ để khi F5 trình duyệt nhớ đúng phòng
     const targetUrl = `/?room=${encodeURIComponent(roomSnapshot.code)}`;
     if (window.location.search !== `?room=${encodeURIComponent(roomSnapshot.code)}`) {
       window.history.replaceState(null, '', targetUrl);
@@ -220,18 +278,26 @@
     resumeBox.classList.add('hidden');
     showJoinError('');
     renderLobby(roomSnapshot);
+    onlineCtrl.setSelfInfo({
+      publicId: currentSession.publicId,
+      displayName: currentSession.displayName,
+      alive: self.alive
+    });
 
     if (roomSnapshot.mode === 'deal' && roomSnapshot.status === 'dealt') {
       dealRoomCode.textContent = roomSnapshot.code;
       dealPlayerName.textContent = self.displayName;
       showView('deal');
+    } else if (roomSnapshot.mode === 'online' && roomSnapshot.status === 'playing') {
+      showView('online');
+    } else if (roomSnapshot.mode === 'online' && roomSnapshot.status === 'ended') {
+      showView('ended');
     } else {
       showView('lobby');
     }
   });
 
-  socket.on('player:join_error', ({ message }) => {
-    // Nếu phiên cũ không còn tồn tại (phòng đóng hoặc bị đuổi), xóa session cũ
+  socket.on('player:join_error', ({ message, field }) => {
     if (currentSession && currentSession.code) {
       if (message.includes('không tồn tại') || message.includes('mời ra')) {
         window.UiHelpers.clearPlayerSession(currentSession.code);
@@ -239,7 +305,32 @@
       }
     }
     showView('join');
-    showJoinError(message || 'Không thể vào phòng.');
+    showJoinError(message || 'Không thể vào phòng.', field);
+  });
+
+  socket.on('player:name_conflict', ({ field, message }) => {
+    conflictErrorBox.textContent = message;
+    conflictRealName.value = currentSession?.realName || '';
+    conflictNickname.value = currentSession?.nickname || '';
+    const isNick = currentRoom?.mode === 'online' && currentRoom?.nameMode === 'nickname';
+    conflictNicknameGroup.classList.toggle('hidden', !isNick);
+    conflictNickname.required = Boolean(isNick);
+    showView('conflict');
+    if (field === 'nickname') conflictNickname.focus();
+  });
+
+  socket.on('player:names_updated', ({ self }) => {
+    if (currentSession) {
+      currentSession.realName = self.realName;
+      currentSession.nickname = self.nickname || '';
+      currentSession.displayName = self.displayName;
+      window.UiHelpers.savePlayerSession(currentSession.code, currentSession);
+      onlineCtrl.setSelfInfo({
+        publicId: currentSession.publicId,
+        displayName: self.displayName
+      });
+    }
+    showView('lobby');
   });
 
   socket.on('player:left', () => {
@@ -248,6 +339,7 @@
     }
     currentSession = null;
     currentRoom = null;
+    onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
     showView('join');
@@ -259,6 +351,7 @@
     }
     currentSession = null;
     currentRoom = null;
+    onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
     dealCardCtrl.clear();
@@ -272,6 +365,7 @@
     }
     currentSession = null;
     currentRoom = null;
+    onlineCtrl.reset();
     resumeBox.classList.add('hidden');
     window.history.replaceState(null, '', '/');
     dealCardCtrl.clear();
@@ -292,8 +386,70 @@
     window.UiHelpers.triggerAlertFeedback([160, 70, 160]);
   });
 
+  // === SỰ KIỆN CHẾ ĐỘ ONLINE ===
+  socket.on('game:your_role', (data) => {
+    onlineCtrl.reset();
+    if (currentSession) {
+      onlineCtrl.setSelfInfo({
+        publicId: currentSession.publicId,
+        displayName: currentSession.displayName,
+        alive: true
+      });
+    }
+    onlineCtrl.setRole(data);
+    showView('online');
+    window.UiHelpers.triggerAlertFeedback([160, 70, 160]);
+  });
+
+  socket.on('game:phase_changed', (data) => {
+    showView('online');
+    onlineCtrl.updatePhase(data);
+  });
+
+  socket.on('game:night_step', (data) => {
+    onlineCtrl.handleNightStep(data);
+  });
+
+  socket.on('game:wolf_sync', (data) => {
+    onlineCtrl.renderWolfSync(data.votes);
+  });
+
+  socket.on('game:night_feedback', (data) => {
+    onlineCtrl.addNightFeedback(data);
+  });
+
+  socket.on('game:my_vote_ack', ({ targetId }) => {
+    onlineCtrl.handleMyVoteAck(targetId);
+  });
+
+  socket.on('game:vote_update', (data) => {
+    onlineCtrl.handleVoteUpdate(data);
+  });
+
+  socket.on('game:chat_message', ({ message }) => {
+    onlineCtrl.appendChatMessage(message);
+  });
+
+  socket.on('game:chat_history', ({ messages }) => {
+    onlineCtrl.setChatHistory(messages);
+  });
+
+  socket.on('game:spectator_state', (data) => {
+    onlineCtrl.updateSpectatorState(data);
+  });
+
+  socket.on('game:action_error', ({ message }) => {
+    onlineCtrl.showError(message);
+  });
+
+  socket.on('game:ended', (data) => {
+    onlineCtrl.renderEndedSummary(data);
+    showView('ended');
+  });
+
   socket.on('game:reset_to_lobby', () => {
     dealCardCtrl.clear();
+    onlineCtrl.reset();
     if (currentRoom) {
       currentRoom.status = 'lobby';
       renderLobby(currentRoom);

@@ -64,6 +64,13 @@ test('Kiểm tra mọi ID DOM trong JS đều tồn tại trong HTML tương ứ
   for (const id of adminIds) {
     assert.ok(adminHtml.includes(`id="${id}"`), `Thiếu id="${id}" trong admin-ui/admin.html`);
   }
+
+  // LỖI 3: Đảm bảo dealCardView.js không tự úp bài khi trình duyệt co giãn thanh địa chỉ (resize)
+  const dealCardJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'player', 'dealCardView.js'), 'utf8');
+  assert.equal(/addEventListener\(\s*['"]resize['"]/.test(dealCardJs), false);
+  assert.equal(/addEventListener\(\s*['"]orientationchange['"]/.test(dealCardJs), true);
+  assert.equal(/addEventListener\(\s*['"]blur['"]/.test(dealCardJs), true);
+  assert.equal(/addEventListener\(\s*['"]visibilitychange['"]/.test(dealCardJs), true);
 });
 
 test('Chuẩn hóa tên và bỏ dấu tiếng Việt (kể cả đ/Đ và bỏ toàn bộ khoảng trắng)', () => {
@@ -180,7 +187,7 @@ test('Luồng Mốc 1 đầy đủ: Tạo phòng, QR, khóa/mở, giữ chỗ, r
     const qrUpdated = await qrUpdatedWait;
     assert.equal(qrUpdated.joinUrl, `https://demo-wolf.trycloudflare.com/?room=${code}`);
 
-    // 4 người chơi vào phòng (kiểm tra cả trùng tên bỏ dấu/bỏ khoảng trắng)
+    // 4 người chơi vào phòng (kiểm tra cả roomSnapshot chỉ chứa publicId, tuyệt đối không lộ sessionId)
     const names = ['An', 'Bình', 'Chi', 'Dũng'];
     const players = [];
     for (const name of names) {
@@ -188,11 +195,28 @@ test('Luồng Mốc 1 đầy đủ: Tạo phòng, QR, khóa/mở, giữ chỗ, r
       sockets.push(pSocket);
       await waitForEvent(pSocket, 'connect');
       const joinedPromise = waitForEvent(pSocket, 'player:joined');
+      const updatedPromise = waitForEvent(pSocket, 'room:updated');
       pSocket.emit('player:join_room', { code, realName: name });
       const joined = await joinedPromise;
-      assert.equal(joined.roomSnapshot.players.every((pl) => pl.roleId === undefined && pl.role === undefined), true);
-      players.push({ name, socket: pSocket, sessionId: joined.sessionId });
+      const updated = await updatedPromise;
+
+      for (const snap of [joined.roomSnapshot, updated.roomSnapshot]) {
+        assert.equal(
+          snap.players.every((pl) => pl.publicId && pl.sessionId === undefined && pl.roleId === undefined && pl.role === undefined),
+          true
+        );
+      }
+      assert.equal(joined.self.sessionId, undefined);
+      assert.ok(joined.self.publicId);
+
+      players.push({ name, socket: pSocket, sessionId: joined.sessionId, publicId: joined.publicId });
     }
+
+    // LỖI 2a: Một socket đang ở trong phòng gửi player:join_room lần nữa -> phải từ chối
+    const multiJoinErrWait = waitForEvent(players[0].socket, 'player:join_error');
+    players[0].socket.emit('player:join_room', { code, realName: 'Giả Mạo' });
+    const multiJoinErr = await multiJoinErrWait;
+    assert.equal(multiJoinErr.message, 'Bạn đã ở trong phòng.');
 
     // Người thứ 5 vào phòng đủ người -> bị từ chối
     const fullSocket = ioClient(baseUrl, { reconnection: false });
@@ -276,6 +300,31 @@ test('Luồng Mốc 1 đầy đủ: Tạo phòng, QR, khóa/mở, giữ chỗ, r
     assert.equal(adminAfterDeal.narratorReveal, false);
     assert.equal(adminAfterDeal.room.players.every((p) => p.role === null), true);
 
+    // LỖI 1b: Người chơi B dùng publicId của A hoặc sessionId đoán/giả mạo không nhận được vai của A
+    const attackerSocket = ioClient(baseUrl, { reconnection: false });
+    sockets.push(attackerSocket);
+    await waitForEvent(attackerSocket, 'connect');
+    let attackerGotRole = false;
+    attackerSocket.on('deal:assigned', () => {
+      attackerGotRole = true;
+    });
+    const spoofErr1Wait = waitForEvent(attackerSocket, 'player:join_error');
+    attackerSocket.emit('player:join_room', {
+      code,
+      sessionId: activePlayers[0].publicId,
+      realName: 'Kẻ Tấn Công'
+    });
+    await spoofErr1Wait;
+
+    const spoofErr2Wait = waitForEvent(attackerSocket, 'player:join_error');
+    attackerSocket.emit('player:join_room', {
+      code,
+      sessionId: 'sess_guessed_0000000000',
+      realName: 'Kẻ Tấn Công'
+    });
+    await spoofErr2Wait;
+    assert.equal(attackerGotRole, false);
+
     // Kiểm tra reconnect khi phòng đã khóa/chia bài vẫn trả đúng lá bài cũ
     const firstPlayerOldRole = dealtCards[0].role.id;
     activePlayers[0].socket.close();
@@ -310,13 +359,19 @@ test('Luồng Mốc 1 đầy đủ: Tạo phòng, QR, khóa/mở, giữ chỗ, r
     assert.equal(adminReset.room.status, 'lobby');
     assert.equal(adminReset.narratorReveal, false);
 
-    // Tạo phòng mới -> người chơi ở phòng cũ nhận thông báo đóng phòng
+    // Tạo phòng mới -> người chơi ở phòng cũ nhận thông báo đóng phòng và có thể dùng lại chính socket đó vào phòng mới
     const closedWait = waitForEvent(reconnectSocket, 'room:closed');
     const newRoomWait = waitForEvent(adminSocket, 'admin:room_state', (s) => s.room.code !== code);
     adminSocket.emit('admin:create_room', { mode: 'deal', maxPlayers: 6 });
     await closedWait;
     const newRoomState = await newRoomWait;
     assert.notEqual(newRoomState.room.code, code);
+
+    // LỖI 2b: Chính socket từng ở phòng cũ giờ đã đóng phải được phép vào phòng mới
+    const rejoinNewRoomWait = waitForEvent(reconnectSocket, 'player:joined');
+    reconnectSocket.emit('player:join_room', { code: newRoomState.room.code, realName: 'An Mới' });
+    const rejoinedNew = await rejoinNewRoomWait;
+    assert.equal(rejoinedNew.roomSnapshot.code, newRoomState.room.code);
   } finally {
     sockets.forEach((s) => s.close());
     srv.io.close();

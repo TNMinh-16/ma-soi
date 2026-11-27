@@ -47,7 +47,7 @@
         </div>
 
         <div class="form-group">
-          <label for="input-real-name">Tên của bạn</label>
+          <label for="input-real-name">Tên thật của bạn</label>
           <input
             id="input-real-name"
             type="text"
@@ -55,6 +55,17 @@
             autocomplete="off"
             placeholder="Nhập tên để mọi người nhận ra bạn"
             required
+          />
+        </div>
+
+        <div id="join-nickname-group" class="form-group hidden">
+          <label for="input-nickname">Nickname (hiển thị ẩn danh trong ván)</label>
+          <input
+            id="input-nickname"
+            type="text"
+            maxlength="30"
+            autocomplete="off"
+            placeholder="Không được trùng tên thật của bạn hoặc người khác"
           />
         </div>
 
@@ -83,12 +94,30 @@
       <ul id="lobby-player-list" class="player-list"></ul>
 
       <p class="muted" style="margin-top:0.85rem; text-align:center;">
-        Đang chờ chủ phòng khóa phòng và bắt đầu chia bài...
+        Đang chờ chủ phòng khóa phòng và bắt đầu ván chơi...
       </p>
 
       <button id="btn-leave-room" type="button" class="btn btn-secondary btn-block" style="margin-top:0.65rem;">
         Rời phòng
       </button>
+    </section>
+
+    <!-- MÀN HÌNH ĐỔI TÊN / NICKNAME KHI TRÙNG LÚC BẮT ĐẦU -->
+    <section id="view-name-conflict" class="card hidden">
+      <h2>⚠️ Cần đổi tên trước khi vào ván</h2>
+      <div id="conflict-error" class="alert alert-error"></div>
+
+      <form id="conflict-form">
+        <div class="form-group">
+          <label for="conflict-real-name">Tên thật</label>
+          <input id="conflict-real-name" type="text" maxlength="30" required />
+        </div>
+        <div id="conflict-nickname-group" class="form-group">
+          <label for="conflict-nickname">Nickname</label>
+          <input id="conflict-nickname" type="text" maxlength="30" />
+        </div>
+        <button type="submit" class="btn btn-warn btn-block">Cập nhật tên</button>
+      </form>
     </section>
 
     <!-- MÀN HÌNH 3: CHẾ ĐỘ 1 - CHIA BÀI -->
@@ -120,12 +149,106 @@
         </p>
       </div>
     </section>
+
+    <!-- MÀN HÌNH 4: CHẾ ĐỘ 2 - ONLINE HOÀN TOÀN -->
+    <section id="view-online" class="card hidden">
+      <div class="online-hud">
+        <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+          <span id="online-phase-badge" class="badge badge-warn">🌙 Đêm 1</span>
+          <span id="online-timer" class="timer-pill">00:00</span>
+        </div>
+        <button id="btn-hold-my-role" type="button" class="btn btn-sm btn-secondary hold-role-btn">
+          👁️ Giữ xem vai
+        </button>
+      </div>
+
+      <div id="online-self-bar" class="muted" style="margin-bottom:0.6rem; display:flex; justify-content:space-between;">
+        <span>Bạn là: <strong id="online-my-name"></strong></span>
+        <span id="online-alive-badge" class="badge badge-success">Còn sống</span>
+      </div>
+
+      <div id="online-announcement" class="alert alert-info"></div>
+      <div id="online-action-error" class="alert alert-error hidden"></div>
+
+      <!-- KHU VỰC BAN ĐÊM (MỌI ĐIỆN THOẠI ĐỒNG NHẤT GIAO DIỆN ĐÊM) -->
+      <div id="online-night-panel" class="night-box hidden">
+        <h3 id="night-title">🌙 Màn đêm buông xuống...</h3>
+        <p id="night-prompt" class="muted">Mọi người đang nhắm mắt. Hãy giữ im lặng.</p>
+        <div id="wolf-sync-box" class="alert alert-info hidden" style="text-align:left;"></div>
+        <div id="night-options" class="night-options-grid hidden"></div>
+        <div id="night-actions-row" class="hidden" style="display:flex; gap:0.5rem; margin-top:0.65rem;">
+          <button id="btn-night-confirm" type="button" class="btn btn-primary" style="flex:1;">Xác nhận</button>
+          <button id="btn-night-skip" type="button" class="btn btn-secondary">Bỏ qua</button>
+        </div>
+        <div id="night-feedback-list" class="alert alert-info hidden" style="margin-top:0.8rem; text-align:left;"></div>
+      </div>
+
+      <!-- KHU VỰC BAN NGÀY & BỎ PHIẾU -->
+      <div id="online-day-panel" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem; flex-wrap:wrap; gap:0.4rem;">
+          <h3 style="margin:0;">Bỏ phiếu ban ngày</h3>
+          <span id="vote-progress-badge" class="badge">Đã vote: 0 / 0</span>
+        </div>
+
+        <div id="vote-result-box" class="alert alert-info hidden"></div>
+
+        <div id="vote-list"></div>
+
+        <button id="btn-vote-skip" type="button" class="btn btn-secondary btn-block" style="margin-top:0.65rem;">
+          ✋ Không vote (chưa đủ dữ kiện)
+        </button>
+
+        <div id="dead-players-wrap" class="hidden" style="margin-top:0.9rem;">
+          <p class="muted" style="margin-bottom:0.35rem;">Đã bị loại:</p>
+          <ul id="dead-players-list" class="player-list"></ul>
+        </div>
+      </div>
+
+      <!-- KHUNG CHAT BAN NGÀY (HOẶC KÊNH KHÁN GIẢ KHI ĐÃ CHẾT) -->
+      <div id="day-chat-panel" class="chat-box hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.45rem;">
+          <strong id="chat-channel-title">💬 Thảo luận làng</strong>
+        </div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" maxlength="300" placeholder="Nhập tin nhắn..." autocomplete="off" />
+          <button type="submit" class="btn btn-sm btn-primary">Gửi</button>
+        </form>
+      </div>
+
+      <!-- CHẾ ĐỘ KHÁN GIẢ CHO NGƯỜI ĐÃ CHẾT -->
+      <div id="online-spectator-panel" class="card hidden" style="margin-top:0.85rem; background:rgba(88, 28, 135, 0.18);">
+        <h3>👻 Chế độ khán giả (chỉ người đã chết thấy)</h3>
+        <div id="spectator-roles-list" style="margin-bottom:0.6rem;"></div>
+        <div id="spectator-night-log" class="muted"></div>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH 5: TỔNG KẾT CUỐI VÁN -->
+    <section id="view-ended" class="card hidden">
+      <div id="ended-winner-banner" class="alert alert-info" style="font-size:1.1rem; font-weight:800; text-align:center;"></div>
+      <h3>Lộ diện toàn bộ vai trò</h3>
+      <ul id="ended-players-list" class="player-list" style="margin-bottom:0.9rem;"></ul>
+
+      <h3>Dòng thời gian</h3>
+      <ul id="ended-timeline" class="timeline-list"></ul>
+
+      <p class="muted" style="margin-top:0.9rem; text-align:center;">
+        Chờ chủ phòng bấm "Chơi ván mới" để quay lại sảnh chờ.
+      </p>
+    </section>
   </main>
+
+  <!-- OVERLAY GIỮ NGÓN TAY XEM VAI TRONG CHẾ ĐỘ ONLINE -->
+  <div id="role-peek-overlay" class="role-peek-overlay hidden">
+    <div id="role-peek-card" class="role-peek-card"></div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/common/uiHelpers.js"></script>
   <script src="/js/common/socketClient.js"></script>
   <script src="/js/player/dealCardView.js"></script>
+  <script src="/js/player/gameViews.js"></script>
   <script src="/js/player/playerApp.js"></script>
 </body>
 </html>

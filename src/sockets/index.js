@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { verifyLocalAdminSource } = require('../utils/network');
+const { GameEngine } = require('../engine/gameEngine');
 const { registerPlayerHandlers } = require('./playerHandlers');
 const { registerAdminHandlers } = require('./adminHandlers');
 
@@ -20,7 +21,6 @@ function safeCompareToken(provided, expected) {
 function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loadConfig, port }) {
   const adminNs = io.of('/admin');
 
-  // Middleware kiểm tra bảo mật ngay khi bắt tay kết nối (handshake) vào namespace /admin
   adminNs.use((socket, next) => {
     const check = verifyLocalAdminSource({
       remoteAddress: socket.handshake.address,
@@ -42,7 +42,6 @@ function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loa
 
   let adminHooks = null;
 
-  // Phát đồng bộ trạng thái phòng công khai tới người chơi và trạng thái đầy đủ tới Admin
   function broadcastRoomState(roomCode) {
     const room = roomManager.getRoom(roomCode);
     if (!room) return;
@@ -56,10 +55,18 @@ function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loa
     }
   }
 
+  const gameEngine = new GameEngine({
+    io,
+    roomManager,
+    loadRoles,
+    broadcastRoomState
+  });
+
   adminHooks = registerAdminHandlers({
     io,
     adminNs,
     roomManager,
+    gameEngine,
     loadRoles,
     saveConfig,
     loadConfig,
@@ -71,11 +78,12 @@ function setupSocketIO({ io, adminToken, roomManager, loadRoles, saveConfig, loa
     io,
     adminNs,
     roomManager,
+    gameEngine,
     loadRoles,
     broadcastRoomState
   });
 
-  return { adminNs, broadcastRoomState };
+  return { adminNs, gameEngine, broadcastRoomState };
 }
 
 module.exports = {

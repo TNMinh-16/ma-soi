@@ -157,6 +157,12 @@
   font-size: 0.85rem;
 }
 
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+}
+
 @media (max-width: 640px) {
   .form-row {
     grid-template-columns: 1fr;

@@ -1,11 +1,44 @@
 /**
  * Đăng ký các sự kiện Socket.IO phía Người chơi (namespace '/').
- * Nguyên tắc bảo mật: chỉ gửi đúng dữ liệu công khai hoặc lá bài của chính socket đó.
+ * Nguyên tắc bảo mật:
+ * - Không bao giờ gửi sessionId của người chơi khác trong các broadcast.
+ * - Các hành động trong ván đọc roomCode & sessionId từ socket.data do server gắn.
  */
-function registerPlayerHandlers({ io, adminNs, roomManager, loadRoles, broadcastRoomState }) {
+function registerPlayerHandlers({ io, roomManager, gameEngine, loadRoles, broadcastRoomState }) {
+  function getBoundPlayer(socket) {
+    const { roomCode, sessionId } = socket.data || {};
+    if (!roomCode || !sessionId) return null;
+    const room = roomManager.getRoom(roomCode);
+    if (!room) return null;
+    const player = room.players.find((p) => p.sessionId === sessionId);
+    if (!player) return null;
+    return { room, player };
+  }
+
   io.on('connection', (socket) => {
+    // Kiểm tra thông tin tối thiểu của phòng (chế độ, kiểu tên) trước khi nhập tên
+    socket.on('player:check_room', (payload = {}) => {
+      const meta = roomManager.getPublicRoomMeta(payload.code);
+      socket.emit('player:room_meta', { meta });
+    });
+
     // Người chơi vào phòng hoặc tự khôi phục phiên qua sessionId
     socket.on('player:join_room', (payload = {}) => {
+      if (socket.data.sessionId && socket.data.roomCode) {
+        const currentRoom = roomManager.getRoom(socket.data.roomCode);
+        const stillInRoom =
+          currentRoom && currentRoom.players.some((p) => p.sessionId === socket.data.sessionId);
+        if (stillInRoom) {
+          socket.emit('player:join_error', {
+            message: 'Bạn đã ở trong phòng.',
+            field: 'general'
+          });
+          return;
+        }
+        socket.data.roomCode = null;
+        socket.data.sessionId = null;
+      }
+
       const { code, sessionId, realName, nickname } = payload;
       const result = roomManager.joinRoom({
         code,
@@ -33,10 +66,11 @@ function registerPlayerHandlers({ io, adminNs, roomManager, loadRoles, broadcast
       const roomSnapshot = roomManager.buildPublicRoomSnapshot(room);
       socket.emit('player:joined', {
         sessionId: player.sessionId,
+        publicId: player.publicId,
         reconnected,
         roomSnapshot,
         self: {
-          sessionId: player.sessionId,
+          publicId: player.publicId,
           displayName: player.displayName,
           realName: player.realName,
           nickname: player.nickname,
@@ -44,7 +78,7 @@ function registerPlayerHandlers({ io, adminNs, roomManager, loadRoles, broadcast
         }
       });
 
-      // Nếu phòng đang ở trạng thái đã chia bài (Chế độ CHIA BÀI), trả lại đúng lá bài của người này
+      // Chế độ CHIA BÀI: trả lại đúng lá bài khi reconnect
       if (room.mode === 'deal' && room.status === 'dealt' && player.roleId) {
         const roles = loadRoles();
         const role = roles.find((r) => r.id === player.roleId);
@@ -61,13 +95,101 @@ function registerPlayerHandlers({ io, adminNs, roomManager, loadRoles, broadcast
         }
       }
 
+      // Chế độ ONLINE: đồng bộ lại trạng thái ván chơi hiện tại khi vào lại / rớt mạng
+      if (room.mode === 'online' && room.status !== 'lobby') {
+        gameEngine.syncReconnectedPlayer(room, player, socket);
+      }
+
       broadcastRoomState(room.code);
     });
 
+    // Sửa lại tên thật / nickname khi bị kiểm tra trùng trước lúc bắt đầu
+    socket.on('player:update_names', (payload = {}) => {
+      const bound = getBoundPlayer(socket);
+      if (!bound) {
+        socket.emit('player:join_error', { message: 'Bạn chưa ở trong phòng nào.', field: 'general' });
+        return;
+      }
+      const res = roomManager.updatePlayerNames({
+        code: bound.room.code,
+        sessionId: bound.player.sessionId,
+        realName: payload.realName,
+        nickname: payload.nickname
+      });
+
+      if (!res.ok) {
+        socket.emit('player:name_conflict', {
+          field: res.field || 'general',
+          message: res.error
+        });
+        return;
+      }
+
+      socket.emit('player:names_updated', {
+        self: {
+          publicId: res.player.publicId,
+          displayName: res.player.displayName,
+          realName: res.player.realName,
+          nickname: res.player.nickname
+        },
+        allResolved: res.remainingConflicts.length === 0
+      });
+
+      broadcastRoomState(res.room.code);
+    });
+
+    // Hành động ban đêm của người chơi trong chế độ Online
+    socket.on('player:night_action', (payload = {}) => {
+      const bound = getBoundPlayer(socket);
+      if (!bound) return;
+      const res = gameEngine.handleNightAction({
+        room: bound.room,
+        player: bound.player,
+        stepRoleId: payload.stepRoleId,
+        action: payload.action,
+        targets: payload.targets,
+        confirm: payload.confirm
+      });
+      if (!res.ok) {
+        socket.emit('game:action_error', { message: res.error });
+      }
+    });
+
+    // Gửi tin nhắn chat ban ngày (hoặc kênh khán giả nếu đã chết)
+    socket.on('player:send_chat', (payload = {}) => {
+      const bound = getBoundPlayer(socket);
+      if (!bound) return;
+      const res = gameEngine.handleSendChat({
+        room: bound.room,
+        player: bound.player,
+        text: payload.text
+      });
+      if (!res.ok) {
+        socket.emit('game:action_error', { message: res.error });
+      }
+    });
+
+    // Bỏ phiếu hoặc Không vote trong ban ngày
+    socket.on('player:cast_vote', (payload = {}) => {
+      const bound = getBoundPlayer(socket);
+      if (!bound) return;
+      const res = gameEngine.handleCastVote({
+        room: bound.room,
+        player: bound.player,
+        targetPublicId: payload.targetId
+      });
+      if (!res.ok) {
+        socket.emit('game:action_error', { message: res.error });
+      } else {
+        socket.emit('game:my_vote_ack', { targetId: payload.targetId });
+      }
+    });
+
     // Người chơi tự rời phòng khi còn ở sảnh chờ
-    socket.on('player:leave_room', (payload = {}) => {
-      const code = payload.code || socket.data.roomCode;
-      const sessionId = payload.sessionId || socket.data.sessionId;
+    socket.on('player:leave_room', () => {
+      const code = socket.data.roomCode;
+      const sessionId = socket.data.sessionId;
+      if (!code || !sessionId) return;
       const res = roomManager.leaveRoom(code, sessionId);
       if (!res.ok) {
         if (res.error) socket.emit('player:join_error', { message: res.error, field: 'general' });
@@ -83,7 +205,7 @@ function registerPlayerHandlers({ io, adminNs, roomManager, loadRoles, broadcast
       broadcastRoomState(code);
     });
 
-    // Giữ chỗ khi mất kết nối/rớt Wi-Fi: chỉ đánh dấu offline, không xóa bài hay vị trí
+    // Giữ chỗ khi mất kết nối/rớt Wi-Fi
     socket.on('disconnect', () => {
       const { roomCode, sessionId } = socket.data || {};
       if (!roomCode || !sessionId) return;

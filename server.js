@@ -50,10 +50,15 @@ function createAppServer(options = {}) {
   app.use('/admin', express.static(path.join(__dirname, 'admin-ui')));
 
   // === KHU VỰC NGƯỜI CHƠI (CÔNG KHAI QUA HOTSPOT / ĐƯỜNG HẦM) ===
+  app.get('/api/room/:code', (req, res) => {
+    const meta = roomManager.getPublicRoomMeta(req.params.code);
+    if (!meta) return res.status(404).json({ error: 'Không tìm thấy phòng.' });
+    return res.json({ meta });
+  });
   app.use(express.static(path.join(__dirname, 'public')));
 
   // Thiết lập Socket.IO cho người chơi & Admin
-  setupSocketIO({
+  const { gameEngine } = setupSocketIO({
     io,
     adminToken,
     roomManager,
@@ -63,13 +68,19 @@ function createAppServer(options = {}) {
     port
   });
 
+  // Dọn dẹp toàn bộ bộ đếm thời gian khi server đóng
+  httpServer.on('close', () => {
+    gameEngine.clearAllTimers();
+  });
+
   return {
     app,
     httpServer,
     io,
     port,
     adminToken,
-    roomManager
+    roomManager,
+    gameEngine
   };
 }
 

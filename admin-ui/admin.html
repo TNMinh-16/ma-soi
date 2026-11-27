@@ -29,7 +29,7 @@
           <label for="create-mode">Chế độ chơi</label>
           <select id="create-mode">
             <option value="deal">Chế độ 1: CHIA BÀI (chơi trực tiếp, có quản trò thật)</option>
-            <option value="online" disabled>Chế độ 2: ONLINE HOÀN TOÀN (mở ở Mốc 2)</option>
+            <option value="online">Chế độ 2: ONLINE HOÀN TOÀN (web đóng vai quản trò)</option>
           </select>
         </div>
         <div>
@@ -106,13 +106,14 @@
             </div>
           </div>
 
+          <div id="admin-conflicts-box" class="alert alert-error hidden"></div>
           <ul id="admin-player-list" class="admin-player-list"></ul>
         </div>
 
         <!-- CỘT 3: BỘ BÀI & ĐIỀU KHIỂN -->
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
-            <h2 style="margin:0;">Bộ vai & Chia bài</h2>
+            <h2 style="margin:0;">Bộ vai & Bắt đầu</h2>
             <span id="deck-counter-badge" class="badge badge-warn">Tổng lá bài: 0 / 0 người</span>
           </div>
 
@@ -124,7 +125,7 @@
 
           <div style="display:flex; flex-direction:column; gap:0.6rem; margin-top:0.95rem;">
             <button id="btn-start-game" type="button" class="btn btn-success btn-block">
-              🃏 Chia bài ngay
+              🃏 Chia bài / Bắt đầu ván
             </button>
             <button id="btn-reset-lobby" type="button" class="btn btn-warn btn-block hidden">
               🔄 Chơi ván mới (về sảnh chờ)
@@ -133,12 +134,94 @@
         </div>
       </div>
 
+      <!-- CÀI ĐẶT CHẾ ĐỘ ONLINE -->
+      <div id="online-settings-card" class="card hidden">
+        <h2>⚙️ Tùy chọn trước ván (Chế độ Online)</h2>
+        <div class="settings-grid">
+          <div>
+            <label for="setting-name-mode">Kiểu tên người chơi</label>
+            <select id="setting-name-mode">
+              <option value="real_name">Tên thật</option>
+              <option value="nickname">Nickname ẩn danh</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-voice-mode">Giọng đọc quản trò (Mốc 4)</label>
+            <select id="setting-voice-mode">
+              <option value="off">Tắt</option>
+              <option value="admin">Phát từ máy Admin (cả phòng nghe)</option>
+              <option value="players">Phát trên từng điện thoại</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-day-chat">Chat chữ ban ngày</label>
+            <select id="setting-day-chat">
+              <option value="true">Bật</option>
+              <option value="false">Tắt</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-spectator">Chế độ khán giả (người đã chết)</label>
+            <select id="setting-spectator">
+              <option value="true">Bật (xem toàn bộ vai & đêm)</option>
+              <option value="false">Tắt (chỉ xem diễn biến công khai)</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-tie-rule">Luật xử lý hòa phiếu</label>
+            <select id="setting-tie-rule">
+              <option value="no_lynch">Không ai bị loại</option>
+              <option value="revote">Bỏ phiếu lại giữa những người hòa</option>
+            </select>
+          </div>
+          <div>
+            <label for="setting-min-night">Tối thiểu mỗi lượt đêm (giây)</label>
+            <input id="setting-min-night" type="number" min="1" max="60" value="5" />
+          </div>
+          <div>
+            <label for="setting-night-sec">Tối đa mỗi lượt đêm (giây)</label>
+            <input id="setting-night-sec" type="number" min="5" max="180" value="25" />
+          </div>
+          <div>
+            <label for="setting-discussion-sec">Thời gian thảo luận ngày (giây)</label>
+            <input id="setting-discussion-sec" type="number" min="0" max="600" value="120" />
+          </div>
+          <div>
+            <label for="setting-vote-sec">Thời gian vote thêm (giây, 0 = gộp)</label>
+            <input id="setting-vote-sec" type="number" min="0" max="300" value="45" />
+          </div>
+        </div>
+        <button id="btn-save-online-settings" type="button" class="btn btn-primary" style="margin-top:0.85rem;">
+          💾 Lưu cài đặt Online
+        </button>
+      </div>
+
+      <!-- GIÁM SÁT VÁN CHƠI ONLINE -->
+      <div id="online-monitor-panel" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <h2 style="margin:0;">📡 Giám sát ván Online</h2>
+            <span id="monitor-phase-badge" class="badge badge-warn"></span>
+            <span id="monitor-timer" class="badge">00:00</span>
+            <span id="monitor-vote-progress" class="badge"></span>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button id="btn-admin-skip-phase" type="button" class="btn btn-sm btn-secondary">⏩ Qua pha hiện tại</button>
+            <button id="btn-admin-force-end" type="button" class="btn btn-sm btn-danger">⛔ Kết thúc ván khẩn cấp</button>
+          </div>
+        </div>
+
+        <p id="monitor-announcement" class="alert alert-info"></p>
+        <p id="monitor-step-label" class="muted"></p>
+        <div id="admin-timeline-list"></div>
+      </div>
+
       <!-- BẢNG VAI DÀNH CHO QUẢN TRÒ (MẶC ĐỊNH ẨN) -->
       <div id="narrator-panel" class="card hidden">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
           <div>
             <h2 style="margin:0;">Bảng vai dành cho Quản trò</h2>
-            <p class="muted" style="margin:0.2rem 0 0;">Mặc định ẩn để Admin có thể chơi cùng. Bấm để xem nếu bạn làm Quản trò.</p>
+            <p class="muted" style="margin:0.2rem 0 0;">Mặc định ẩn để Admin có thể chơi cùng. Bấm để xem danh sách vai.</p>
           </div>
           <button id="btn-toggle-narrator" type="button" class="btn btn-secondary">
             👁️ Hiện bảng vai (dành cho Quản trò)
@@ -152,6 +235,7 @@
                 <th>Người chơi</th>
                 <th>Vai trò</th>
                 <th>Phe</th>
+                <th>Trạng thái</th>
               </tr>
             </thead>
             <tbody id="narrator-table-body"></tbody>

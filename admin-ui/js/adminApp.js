@@ -2,6 +2,8 @@
  * Logic Trang Admin (chỉ chạy được trên máy chủ nội bộ với adminToken hợp lệ).
  */
 (function initAdminApp() {
+  const esc = window.UiHelpers.escapeHtml;
+
   const adminSocketBadge = document.getElementById('admin-socket-badge');
   const adminErrorBox = document.getElementById('admin-error');
   const createModeSelect = document.getElementById('create-mode');
@@ -24,6 +26,7 @@
   const editMaxPlayers = document.getElementById('edit-max-players');
   const btnApplyMaxPlayers = document.getElementById('btn-apply-max-players');
   const adminPlayerCount = document.getElementById('admin-player-count');
+  const adminConflictsBox = document.getElementById('admin-conflicts-box');
   const adminPlayerList = document.getElementById('admin-player-list');
 
   const deckCounterBadge = document.getElementById('deck-counter-badge');
@@ -32,6 +35,31 @@
   const btnStartGame = document.getElementById('btn-start-game');
   const btnResetLobby = document.getElementById('btn-reset-lobby');
 
+  // Cài đặt Online
+  const onlineSettingsCard = document.getElementById('online-settings-card');
+  const settingNameMode = document.getElementById('setting-name-mode');
+  const settingVoiceMode = document.getElementById('setting-voice-mode');
+  const settingDayChat = document.getElementById('setting-day-chat');
+  const settingSpectator = document.getElementById('setting-spectator');
+  const settingTieRule = document.getElementById('setting-tie-rule');
+  const settingMinNight = document.getElementById('setting-min-night');
+  const settingNightSec = document.getElementById('setting-night-sec');
+  const settingDiscussionSec = document.getElementById('setting-discussion-sec');
+  const settingVoteSec = document.getElementById('setting-vote-sec');
+  const btnSaveOnlineSettings = document.getElementById('btn-save-online-settings');
+
+  // Giám sát ván Online
+  const onlineMonitorPanel = document.getElementById('online-monitor-panel');
+  const monitorPhaseBadge = document.getElementById('monitor-phase-badge');
+  const monitorTimer = document.getElementById('monitor-timer');
+  const monitorVoteProgress = document.getElementById('monitor-vote-progress');
+  const btnAdminSkipPhase = document.getElementById('btn-admin-skip-phase');
+  const btnAdminForceEnd = document.getElementById('btn-admin-force-end');
+  const monitorAnnouncement = document.getElementById('monitor-announcement');
+  const monitorStepLabel = document.getElementById('monitor-step-label');
+  const adminTimelineList = document.getElementById('admin-timeline-list');
+
+  // Bảng vai Quản trò
   const narratorPanel = document.getElementById('narrator-panel');
   const btnToggleNarrator = document.getElementById('btn-toggle-narrator');
   const narratorTableWrap = document.getElementById('narrator-table-wrap');
@@ -40,8 +68,12 @@
   let adminSocket = null;
   let allRoles = [];
   let currentRoom = null;
+  let lastRenderedRoomCode = null;
+  let onlineSettingsDirty = false;
+  let pendingSettingsSaveToast = false;
   let serverPort = 3000;
   let narratorReveal = false;
+  let monitorTimerInterval = null;
 
   function showError(msg) {
     if (!msg) {
@@ -58,6 +90,7 @@
   });
 
   function formatStatusLabel(status) {
+    if (status === 'resolving_names') return 'Chờ đổi tên/nickname';
     if (status === 'dealt') return 'Đã chia bài';
     if (status === 'playing') return 'Đang chơi';
     if (status === 'ended') return 'Đã kết thúc';
@@ -68,7 +101,7 @@
     const options = (networkIps || []).map((item) => {
       const url = `http://${item.address}:${serverPort}`;
       const tag = item.isVirtual ? ' [mạng ảo]' : '';
-      return `<option value="${url}">${item.address} — ${window.UiHelpers.escapeHtml(item.name)}${tag}</option>`;
+      return `<option value="${url}">${item.address} — ${esc(item.name)}${tag}</option>`;
     });
     options.push(`<option value="http://127.0.0.1:${serverPort}">127.0.0.1 (chỉ trên máy này)</option>`);
     selectNetworkIp.innerHTML = options.join('');
@@ -85,6 +118,17 @@
 
   function renderPlayers(room) {
     adminPlayerCount.textContent = `${room.players.length} / ${room.maxPlayers} người`;
+
+    const conflicts = room.conflicts || [];
+    if (conflicts.length > 0) {
+      adminConflictsBox.innerHTML =
+        `<strong>⚠️ Cần đổi tên trước khi bắt đầu:</strong><br/>` +
+        conflicts.map((c) => `• ${esc(c.realName)}: ${esc(c.message)}`).join('<br/>');
+      adminConflictsBox.classList.remove('hidden');
+    } else {
+      adminConflictsBox.classList.add('hidden');
+    }
+
     if (room.players.length === 0) {
       adminPlayerList.innerHTML = `<li class="muted">Chưa có người chơi nào vào phòng. Hãy chia sẻ mã QR hoặc mã phòng!</li>`;
       return;
@@ -94,19 +138,21 @@
       .map((p) => {
         const dot = p.connected ? 'dot-online' : 'dot-offline';
         const status = p.connected ? 'Online' : 'Mất kết nối';
-        const canKick = room.status === 'lobby';
+        const lifeText = room.status === 'playing' || room.status === 'ended' ? (p.alive ? ' • Sống' : ' • 💀 Chết') : '';
+        const canKick = room.status === 'lobby' || room.status === 'resolving_names';
         return `
           <li class="admin-player-item">
             <div>
               <span class="dot ${dot}"></span>
-              <strong>${window.UiHelpers.escapeHtml(p.realName)}</strong>
-              ${p.nickname ? `<span class="muted"> (${window.UiHelpers.escapeHtml(p.nickname)})</span>` : ''}
-              <span class="muted" style="margin-left:0.4rem;">• ${status}</span>
+              <strong>${esc(p.realName)}</strong>
+              ${p.nickname ? `<span class="muted"> (${esc(p.nickname)})</span>` : ''}
+              <span class="muted" style="margin-left:0.4rem;">• ${status}${lifeText}</span>
+              ${p.nameConflictMessage ? `<div class="muted" style="color:#fb7185;">⚠️ ${esc(p.nameConflictMessage)}</div>` : ''}
             </div>
             ${
               canKick
                 ? `<button type="button" class="btn btn-sm btn-danger btn-kick-player" data-sid="${p.sessionId}">Đuổi</button>`
-                : `<span class="badge">${p.hasRole ? 'Đã nhận bài' : 'Đang chờ'}</span>`
+                : `<span class="badge">${p.hasRole ? 'Đã nhận vai' : 'Đang chờ'}</span>`
             }
           </li>
         `;
@@ -133,7 +179,7 @@
     deckCounterBadge.className = `badge ${isMatch ? 'badge-success' : 'badge-warn'}`;
 
     const prevScrollTop = deckListEl.scrollTop;
-    const lockedEditing = room.status !== 'lobby';
+    const lockedEditing = room.status !== 'lobby' && room.status !== 'resolving_names';
     deckListEl.innerHTML = allRoles
       .map((role) => {
         const qty = Number(deck[role.id]) || 0;
@@ -144,7 +190,7 @@
             <div class="deck-item-info">
               <span style="font-size:1.4rem;">${role.emoji || '🎭'}</span>
               <div>
-                <div style="font-weight:700;">${window.UiHelpers.escapeHtml(role.name)}</div>
+                <div style="font-weight:700;">${esc(role.name)}</div>
                 <span class="badge ${teamClass}" style="font-size:0.72rem;">${window.UiHelpers.formatTeamLabel(role.team)}</span>
               </div>
             </div>
@@ -194,29 +240,121 @@
     });
   }
 
+  function renderOnlineSettings(room) {
+    const showSettings = room.mode === 'online';
+    onlineSettingsCard.classList.toggle('hidden', !showSettings);
+    if (!showSettings) return;
+
+    const s = room.settings || {};
+    const locked = room.status !== 'lobby';
+    const shouldSyncValues = lastRenderedRoomCode !== room.code || !onlineSettingsDirty || locked;
+
+    if (shouldSyncValues) {
+      settingNameMode.value = room.nameMode || 'real_name';
+      settingVoiceMode.value = s.voiceMode || 'off';
+      settingDayChat.value = String(s.enableDayChat !== false);
+      settingSpectator.value = String(s.enableSpectatorForDead !== false);
+      settingTieRule.value = s.tieRule || 'no_lynch';
+      settingMinNight.value = s.minNightSeconds ?? 5;
+      settingNightSec.value = s.nightSeconds ?? 25;
+      settingDiscussionSec.value = s.discussionSeconds ?? 120;
+      settingVoteSec.value = s.voteSeconds ?? 45;
+      if (locked) onlineSettingsDirty = false;
+    }
+
+    [
+      settingNameMode,
+      settingVoiceMode,
+      settingDayChat,
+      settingSpectator,
+      settingTieRule,
+      settingMinNight,
+      settingNightSec,
+      settingDiscussionSec,
+      settingVoteSec,
+      btnSaveOnlineSettings
+    ].forEach((el) => {
+      el.disabled = locked;
+    });
+  }
+
+  function renderOnlineMonitor(room) {
+    const mon = room.gameMonitor;
+    const show = room.mode === 'online' && Boolean(mon);
+    onlineMonitorPanel.classList.toggle('hidden', !show);
+    clearInterval(monitorTimerInterval);
+    if (!show) return;
+
+    const phaseNames = {
+      night: `🌙 Đêm ${mon.dayNumber}`,
+      day_discussion: `☀️ Thảo luận Ngày ${mon.dayNumber}`,
+      day_vote: `🗳️ Bỏ phiếu Ngày ${mon.dayNumber}`,
+      day_revote: `⚖️ Bỏ phiếu lại Ngày ${mon.dayNumber}`,
+      ended: '🏁 Đã kết thúc'
+    };
+    monitorPhaseBadge.textContent = phaseNames[mon.phase] || mon.phase;
+    monitorAnnouncement.textContent = mon.lastAnnouncement || '';
+    monitorStepLabel.textContent = mon.activeStepLabel ? `Đang gọi lượt: ${mon.activeStepLabel}` : '';
+    monitorVoteProgress.textContent =
+      ['day_discussion', 'day_vote', 'day_revote'].includes(mon.phase)
+        ? `Phiếu: ${mon.votedCount} / ${mon.totalAlive}`
+        : '';
+
+    const isPlaying = room.status === 'playing';
+    btnAdminSkipPhase.classList.toggle('hidden', !isPlaying);
+    btnAdminForceEnd.classList.toggle('hidden', !isPlaying);
+
+    if (mon.phaseEndsAt && isPlaying) {
+      const tick = () => {
+        const sec = Math.max(0, Math.ceil((mon.phaseEndsAt - Date.now()) / 1000));
+        monitorTimer.textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      };
+      tick();
+      monitorTimerInterval = setInterval(tick, 400);
+    } else {
+      monitorTimer.textContent = '--:--';
+    }
+
+    adminTimelineList.innerHTML = (mon.timeline || [])
+      .map(
+        (item) => `
+        <div style="padding:0.45rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>${esc(item.cycle)}:</strong> ${(item.events || []).map((e) => esc(e)).join(' • ')}
+        </div>
+      `
+      )
+      .join('');
+  }
+
   function renderNarratorPanel(room) {
-    const canShowPanel = room.mode === 'deal' && room.status === 'dealt';
+    const canShowPanel =
+      (room.mode === 'deal' && room.status === 'dealt') ||
+      (room.mode === 'online' && (room.status === 'playing' || room.status === 'ended'));
     narratorPanel.classList.toggle('hidden', !canShowPanel);
     if (!canShowPanel) return;
 
-    btnToggleNarrator.textContent = narratorReveal
+    const forceShow = room.status === 'ended';
+    const isVisible = forceShow || narratorReveal;
+
+    btnToggleNarrator.classList.toggle('hidden', forceShow);
+    btnToggleNarrator.textContent = isVisible
       ? '🙈 Ẩn bảng vai (tránh lộ màn hình)'
       : '👁️ Hiện bảng vai (dành cho Quản trò)';
-    btnToggleNarrator.className = narratorReveal ? 'btn btn-warn' : 'btn btn-secondary';
+    btnToggleNarrator.className = isVisible ? 'btn btn-warn' : 'btn btn-secondary';
 
-    narratorTableWrap.classList.toggle('hidden', !narratorReveal);
-    if (narratorReveal) {
+    narratorTableWrap.classList.toggle('hidden', !isVisible);
+    if (isVisible) {
       narratorTableBody.innerHTML = room.players
         .map((p) => {
-          const roleText = p.role
-            ? `${p.role.emoji || ''} ${window.UiHelpers.escapeHtml(p.role.name)}`
-            : 'Chưa chia';
+          const roleText = p.role ? `${p.role.emoji || ''} ${esc(p.role.name)}` : 'Chưa chia';
           const teamText = p.role ? window.UiHelpers.formatTeamLabel(p.role.team) : '-';
+          const nameLabel = p.nickname ? `${esc(p.nickname)} (${esc(p.realName)})` : esc(p.realName);
           return `
             <tr>
-              <td><strong>${window.UiHelpers.escapeHtml(p.realName)}</strong></td>
+              <td><strong>${nameLabel}</strong></td>
               <td>${roleText}</td>
               <td>${teamText}</td>
+              <td>${p.alive ? 'Còn sống' : '💀 Đã chết'}</td>
             </tr>
           `;
         })
@@ -241,26 +379,84 @@
 
     btnToggleLock.textContent = room.locked ? '🔓 Mở khóa phòng' : '🔒 Khóa phòng';
     btnToggleLock.className = room.locked ? 'btn btn-warn' : 'btn btn-secondary';
-    editMaxPlayers.value = room.maxPlayers;
+    if (document.activeElement !== editMaxPlayers) {
+      editMaxPlayers.value = room.maxPlayers;
+    }
 
-    btnStartGame.classList.toggle('hidden', room.status !== 'lobby');
-    btnResetLobby.classList.toggle('hidden', room.status === 'lobby');
-    btnSuggestDeck.disabled = room.status !== 'lobby';
+    const canStart = room.status === 'lobby' || room.status === 'resolving_names';
+    btnStartGame.classList.toggle('hidden', !canStart);
+    btnStartGame.textContent = room.mode === 'online' ? '🚀 Khóa phòng & Bắt đầu ván Online' : '🃏 Chia bài ngay';
+    btnResetLobby.classList.toggle('hidden', canStart);
+    btnSuggestDeck.disabled = !canStart;
 
     renderPlayers(room);
     renderDeck(room);
+    renderOnlineSettings(room);
+    renderOnlineMonitor(room);
     renderNarratorPanel(room);
+    lastRenderedRoomCode = room.code;
   }
 
   // Sự kiện nút bấm Admin
+  [
+    settingNameMode,
+    settingVoiceMode,
+    settingDayChat,
+    settingSpectator,
+    settingTieRule,
+    settingMinNight,
+    settingNightSec,
+    settingDiscussionSec,
+    settingVoteSec
+  ].forEach((el) => {
+    el.addEventListener('change', () => {
+      onlineSettingsDirty = true;
+    });
+    el.addEventListener('input', () => {
+      onlineSettingsDirty = true;
+    });
+  });
+
   btnCreateRoom.addEventListener('click', () => {
     showError('');
+    onlineSettingsDirty = false;
     if (!adminSocket) return;
     adminSocket.emit('admin:create_room', {
       mode: createModeSelect.value,
       nameMode: createNameModeSelect.value,
       maxPlayers: Number(createMaxPlayersInput.value) || 8
     });
+  });
+
+  btnSaveOnlineSettings.addEventListener('click', () => {
+    if (!currentRoom || !adminSocket) return;
+    showError('');
+    onlineSettingsDirty = false;
+    pendingSettingsSaveToast = true;
+    adminSocket.emit('admin:update_settings', {
+      code: currentRoom.code,
+      nameMode: settingNameMode.value,
+      settings: {
+        voiceMode: settingVoiceMode.value,
+        enableDayChat: settingDayChat.value === 'true',
+        enableSpectatorForDead: settingSpectator.value === 'true',
+        tieRule: settingTieRule.value,
+        minNightSeconds: Math.max(1, Number(settingMinNight.value) || 5),
+        nightSeconds: Math.max(5, Number(settingNightSec.value) || 25),
+        discussionSeconds: Math.max(0, Number(settingDiscussionSec.value) || 0),
+        voteSeconds: Math.max(0, Number(settingVoteSec.value) || 0)
+      }
+    });
+  });
+
+  btnAdminSkipPhase.addEventListener('click', () => {
+    if (!currentRoom || !adminSocket) return;
+    adminSocket.emit('admin:skip_phase', { code: currentRoom.code });
+  });
+
+  btnAdminForceEnd.addEventListener('click', () => {
+    if (!currentRoom || !adminSocket) return;
+    adminSocket.emit('admin:force_end_game', { code: currentRoom.code });
   });
 
   btnUpdateQr.addEventListener('click', () => {
@@ -340,7 +536,6 @@
     });
   });
 
-  // Khởi tạo bootstrap Admin (lấy token nội bộ và danh sách lá bài)
   async function bootstrap() {
     try {
       const res = await fetch('/api/admin/bootstrap', { cache: 'no-store' });
@@ -377,9 +572,17 @@
       adminSocket.on('admin:room_state', (payload) => {
         showError('');
         renderRoomState(payload);
+        if (pendingSettingsSaveToast) {
+          pendingSettingsSaveToast = false;
+          btnSaveOnlineSettings.textContent = '✅ Đã lưu cài đặt!';
+          setTimeout(() => {
+            btnSaveOnlineSettings.textContent = '💾 Lưu cài đặt Online';
+          }, 1500);
+        }
       });
 
       adminSocket.on('admin:error', ({ message }) => {
+        pendingSettingsSaveToast = false;
         showError(message);
       });
     } catch (err) {

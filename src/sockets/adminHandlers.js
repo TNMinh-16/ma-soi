@@ -9,13 +9,13 @@ function registerAdminHandlers({
   io,
   adminNs,
   roomManager,
+  gameEngine,
   loadRoles,
   saveConfig,
   loadConfig,
   port,
   broadcastRoomState
 }) {
-  // Lưu lựa chọn hiển thị bảng vai cho Quản trò theo từng roomCode trên kênh Admin
   const narratorRevealMap = new Map();
   const baseUrlPerRoom = new Map();
 
@@ -50,7 +50,6 @@ function registerAdminHandlers({
   }
 
   adminNs.on('connection', async (socket) => {
-    // Gửi trạng thái phòng hiện tại ngay khi Admin kết nối
     const activeRoom = roomManager.getActiveRoom();
     if (activeRoom) {
       await emitAdminRoomState(socket, activeRoom);
@@ -65,13 +64,30 @@ function registerAdminHandlers({
         maxPlayers: payload.maxPlayers,
         settings: payload.settings
       });
+
       if (closedRoomCode) {
+        gameEngine.clearRoomTimers(closedRoomCode);
         narratorRevealMap.delete(closedRoomCode);
         baseUrlPerRoom.delete(closedRoomCode);
-        io.to(`room:${closedRoomCode}`).emit('room:closed', {
-          message: 'Chủ phòng đã tạo phòng mới. Vui lòng nhập mã phòng hoặc quét QR mới.'
-        });
+        const oldRoomMembers = io.sockets.adapter.rooms.get(`room:${closedRoomCode}`);
+        if (oldRoomMembers) {
+          for (const sid of [...oldRoomMembers]) {
+            const memberSocket = io.sockets.sockets.get(sid);
+            if (memberSocket) {
+              memberSocket.emit('room:closed', {
+                message: 'Chủ phòng đã tạo phòng mới. Vui lòng nhập mã phòng hoặc quét QR mới.'
+              });
+              memberSocket.leave(`room:${closedRoomCode}`);
+              if (memberSocket.data.sessionId) {
+                memberSocket.leave(`player:${memberSocket.data.sessionId}`);
+              }
+              memberSocket.data.roomCode = null;
+              memberSocket.data.sessionId = null;
+            }
+          }
+        }
       }
+
       if (payload.baseUrl) {
         baseUrlPerRoom.set(room.code, payload.baseUrl);
       }
@@ -79,7 +95,7 @@ function registerAdminHandlers({
       await emitAdminRoomState(null, room);
     });
 
-    // Cập nhật URL gốc để sinh mã QR (khi chọn IP hotspot hoặc nhập link Cloudflare Tunnel)
+    // Cập nhật URL gốc để sinh mã QR
     socket.on('admin:set_qr_base_url', async (payload = {}) => {
       if (!socket.data.isVerifiedAdmin) return;
       const room = roomManager.getRoom(payload.code) || roomManager.getActiveRoom();
@@ -103,7 +119,6 @@ function registerAdminHandlers({
         return;
       }
 
-      // Lưu cấu hình thời gian/tùy chọn mặc định vào data/config.json nếu được yêu cầu
       if (payload.settings) {
         const cfg = loadConfig();
         cfg.defaultMode = res.room.mode;
@@ -165,7 +180,7 @@ function registerAdminHandlers({
       await emitAdminRoomState(null, res.room);
     });
 
-    // Bắt đầu ván / Chia bài
+    // Bắt đầu ván (Chế độ 1 Chia bài hoặc Chế độ 2 Online hoàn toàn)
     socket.on('admin:start_game', async (payload = {}) => {
       if (!socket.data.isVerifiedAdmin) return;
       const room = roomManager.getRoom(payload.code) || roomManager.getActiveRoom();
@@ -175,9 +190,16 @@ function registerAdminHandlers({
       }
 
       if (room.mode === 'online') {
-        socket.emit('admin:error', {
-          message: 'Chế độ ONLINE sẽ được hoàn thiện ở Mốc 2. Hiện tại hãy dùng chế độ CHIA BÀI để chạy thử Mốc 1.'
-        });
+        const res = gameEngine.startOnlineGame(room);
+        if (!res.ok) {
+          if (res.conflicts) {
+            socket.emit('admin:name_conflicts', { conflicts: res.conflicts });
+          }
+          socket.emit('admin:error', { message: res.error });
+          return;
+        }
+        narratorRevealMap.set(room.code, false);
+        await emitAdminRoomState(null, room);
         return;
       }
 
@@ -190,8 +212,6 @@ function registerAdminHandlers({
       }
 
       narratorRevealMap.set(room.code, false);
-
-      // Gửi riêng từng lá bài cho đúng người chơi sở hữu
       for (const item of dealRes.assignments) {
         io.to(`player:${item.sessionId}`).emit('deal:assigned', {
           role: item.role
@@ -200,6 +220,28 @@ function registerAdminHandlers({
 
       broadcastRoomState(room.code);
       await emitAdminRoomState(null, room);
+    });
+
+    // Tua nhanh pha hiện tại trong Chế độ Online
+    socket.on('admin:skip_phase', async (payload = {}) => {
+      if (!socket.data.isVerifiedAdmin) return;
+      const room = roomManager.getRoom(payload.code) || roomManager.getActiveRoom();
+      if (!room) return;
+      const res = gameEngine.skipCurrentPhase(room);
+      if (!res.ok) {
+        socket.emit('admin:error', { message: res.error });
+      }
+    });
+
+    // Kết thúc ván khẩn cấp
+    socket.on('admin:force_end_game', async (payload = {}) => {
+      if (!socket.data.isVerifiedAdmin) return;
+      const room = roomManager.getRoom(payload.code) || roomManager.getActiveRoom();
+      if (!room) return;
+      const res = gameEngine.forceEndGame(room);
+      if (!res.ok) {
+        socket.emit('admin:error', { message: res.error });
+      }
     });
 
     // Hiện / Ẩn bảng vai cho Quản trò (mặc định ẩn)
@@ -211,17 +253,20 @@ function registerAdminHandlers({
       await emitAdminRoomState(null, room);
     });
 
-    // Đưa phòng về sảnh chờ để chơi ván mới hoặc kết thúc khẩn cấp
+    // Đưa phòng về sảnh chờ để chơi ván mới
     socket.on('admin:reset_to_lobby', async (payload = {}) => {
       if (!socket.data.isVerifiedAdmin) return;
-      const res = roomManager.resetToLobby(payload.code);
+      const room = roomManager.getRoom(payload.code) || roomManager.getActiveRoom();
+      if (!room) return;
+      gameEngine.clearRoomTimers(room.code);
+      const res = roomManager.resetToLobby(room.code);
       if (!res.ok) {
         socket.emit('admin:error', { message: res.error });
         return;
       }
       narratorRevealMap.set(res.room.code, false);
       io.to(`room:${res.room.code}`).emit('game:reset_to_lobby', {
-        message: 'Chủ phòng đã đặt lại ván mới. Chờ chia bài tiếp theo!'
+        message: 'Chủ phòng đã đặt lại ván mới. Chờ bắt đầu ván tiếp theo!'
       });
       broadcastRoomState(res.room.code);
       await emitAdminRoomState(null, res.room);

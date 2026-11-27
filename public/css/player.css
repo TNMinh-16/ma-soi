@@ -1,8 +1,8 @@
 /* Giao diện Mobile-First cho điện thoại người chơi */
 .player-shell {
-  max-width: 480px;
+  max-width: 500px;
   margin: 0 auto;
-  padding: 0.9rem 0.9rem 2rem;
+  padding: 0.9rem 0.9rem 2.2rem;
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
@@ -79,6 +79,11 @@
   background: rgba(56, 189, 248, 0.1);
 }
 
+.player-list-item.is-dead {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
 .dot {
   width: 9px;
   height: 9px;
@@ -120,7 +125,6 @@
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  /* Chống chọn chữ, chống menu giữ lâu trên iOS/Android */
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -187,4 +191,168 @@
   font-size: 0.85rem;
   color: var(--text-muted);
   text-align: center;
+}
+
+/* === CHẾ ĐỘ ONLINE === */
+.online-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  margin-bottom: 0.85rem;
+}
+
+.timer-pill {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.hold-role-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.role-peek-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(4, 7, 15, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.role-peek-card {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  padding: 1.6rem 1.2rem;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #271b3d 0%, #111827 100%);
+  border: 2px solid var(--accent-warn);
+}
+
+.night-box {
+  padding: 1.15rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(170deg, #0b1227 0%, #070b18 100%);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  text-align: center;
+}
+
+.night-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  margin: 0.9rem 0;
+}
+
+.night-option-btn {
+  min-height: 48px;
+  padding: 0.6rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-2);
+  color: var(--text-main);
+  font-weight: 700;
+  font-family: inherit;
+  font-size: 0.96rem;
+  cursor: pointer;
+}
+
+.night-option-btn.selected {
+  border-color: var(--accent-warn);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+
+.vote-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(9, 13, 26, 0.55);
+  border: 1px solid var(--border-color);
+}
+
+.vote-row + .vote-row {
+  margin-top: 0.45rem;
+}
+
+.chat-box {
+  margin-top: 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: rgba(9, 13, 26, 0.65);
+  padding: 0.75rem;
+}
+
+.chat-messages {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.92rem;
+}
+
+.chat-msg {
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  word-break: break-word;
+}
+
+.chat-msg.spectator {
+  background: rgba(168, 85, 247, 0.14);
+  border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.chat-form input {
+  min-height: 44px;
+}
+
+.timeline-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.65rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.timeline-item {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(9, 13, 26, 0.55);
+  border: 1px solid var(--border-color);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 400px) {
+  .night-options-grid {
+    grid-template-columns: 1fr;
+  }
 }

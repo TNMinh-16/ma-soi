@@ -109,10 +109,10 @@
       });
     }
 
-    // Tự động úp bài ngay khi xoay màn hình, đổi kích thước hoặc chuyển sang app khác
+    // Tự động úp bài ngay khi xoay màn hình, mất focus hoặc chuyển sang app khác
+    // (không lắng nghe resize vì thanh địa chỉ trình duyệt điện thoại co giãn sẽ làm úp bài nhầm)
     window.addEventListener('blur', () => hideCard(false));
     window.addEventListener('orientationchange', () => hideCard(true));
-    window.addEventListener('resize', () => hideCard(false));
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') {
         hideCard(true);
