@@ -74,6 +74,8 @@
     let enableDayChat = true;
     let enableSpectator = true;
     let allowSelfVote = false;
+    let isSilenced = false;
+    let isLostVote = false;
 
     let activeNightStep = null;
     let selectedNightTargets = [];
@@ -86,6 +88,8 @@
       wolfTeammates = null;
       myLoverInfo = null;
       isAlive = true;
+      isSilenced = false;
+      isLostVote = false;
       currentPhase = 'night';
       currentPhaseEndsAt = null;
       mySelectedVote = null;
@@ -226,6 +230,8 @@
       enableDayChat = Boolean(data.enableDayChat);
       enableSpectator = Boolean(data.enableSpectatorForDead);
       allowSelfVote = Boolean(data.allowSelfVote);
+      isSilenced = Array.isArray(data.silencedPublicIds) && data.silencedPublicIds.includes(myPublicId);
+      isLostVote = Array.isArray(data.lostVotePublicIds) && data.lostVotePublicIds.includes(myPublicId);
       currentAlivePlayers = data.alivePlayers || [];
 
       // Cập nhật trạng thái sống/chết của bản thân dựa theo danh sách từ server
@@ -297,6 +303,9 @@
         chatForm.classList.remove('hidden');
       } else if (!isAlive) {
         chatChannelTitle.textContent = '💬 Thảo luận làng (bạn đã chết — chỉ xem)';
+        chatForm.classList.add('hidden');
+      } else if (isSilenced) {
+        chatChannelTitle.textContent = '🤐 Bạn đang bị Pháp sư câm khóa miệng hôm nay (chỉ xem)';
         chatForm.classList.add('hidden');
       } else {
         chatChannelTitle.textContent = '💬 Thảo luận làng';
@@ -516,7 +525,11 @@
         nightActionsRow.classList.remove('hidden');
         btnNightConfirm.classList.add('hidden');
         btnNightSkip.classList.remove('hidden');
-        btnNightSkip.textContent = 'Đã hiểu manh mối';
+        btnNightSkip.textContent = step.extra?.jailed
+          ? 'Đã hiểu (Bị giam)'
+          : step.roleId === 'two_sisters'
+            ? 'Đã nhận mặt chị em'
+            : 'Đã hiểu manh mối';
         btnNightSkip.onclick = () => {
           socket.emit('player:night_action', {
             stepRoleId: step.roleId,
@@ -525,7 +538,39 @@
             confirm: true
           });
           nightActionsRow.classList.add('hidden');
-          nightPrompt.textContent = 'Đã ghi nhận manh mối. Chờ hết lượt...';
+          nightPrompt.textContent = 'Đã ghi nhận thông tin. Chờ hết lượt...';
+        };
+        return;
+      }
+
+      if (step.actionType === 'confirm_ability') {
+        nightOptionsEl.classList.add('hidden');
+        nightActionsRow.classList.remove('hidden');
+        btnNightConfirm.classList.remove('hidden');
+        btnNightSkip.classList.remove('hidden');
+        btnNightConfirm.textContent = step.extra?.confirmLabel || 'Kích hoạt';
+        btnNightSkip.textContent = 'Bỏ qua';
+        btnNightConfirm.onclick = () => {
+          showError('');
+          socket.emit('player:night_action', {
+            stepRoleId: step.roleId,
+            action: step.extra?.abilityAction || 'confirm',
+            targets: [],
+            confirm: true
+          });
+          nightActionsRow.classList.add('hidden');
+          nightPrompt.textContent = 'Đã gửi lựa chọn. Chờ chuyển lượt...';
+        };
+        btnNightSkip.onclick = () => {
+          showError('');
+          socket.emit('player:night_action', {
+            stepRoleId: step.roleId,
+            action: 'skip',
+            targets: ['skip'],
+            confirm: true
+          });
+          nightActionsRow.classList.add('hidden');
+          nightPrompt.textContent = 'Bạn đã bỏ qua lượt này.';
         };
         return;
       }
@@ -630,11 +675,14 @@
 
       const lines = teamList.map((w) => {
         const chosen = votes?.[w.publicId];
-        const targetText = !chosen
-          ? 'chưa chọn'
-          : chosen === 'skip'
-          ? 'Không cắn ai'
-          : optMap.get(chosen) || chosen;
+        let targetText = 'chưa chọn';
+        if (Array.isArray(chosen)) {
+          targetText = chosen.length > 0 ? chosen.map((id) => optMap.get(id) || id).join(', ') : 'chưa chọn';
+        } else if (chosen === 'skip') {
+          targetText = 'Không cắn ai';
+        } else if (chosen) {
+          targetText = optMap.get(chosen) || chosen;
+        }
         return `• ${esc(nameById.get(w.publicId) || w.displayName)}: <strong>${esc(targetText)}</strong>`;
       });
 
@@ -650,7 +698,7 @@
     }
 
     function renderDayVoting(alivePlayers, deadPlayers, revoteCandidates) {
-      const canVoteHere = isAlive && ['day_discussion', 'day_vote', 'day_revote'].includes(currentPhase);
+      const canVoteHere = isAlive && !isLostVote && ['day_discussion', 'day_vote', 'day_revote'].includes(currentPhase);
       const allowedSet = Array.isArray(revoteCandidates) ? new Set(revoteCandidates) : null;
 
       voteListEl.innerHTML = alivePlayers

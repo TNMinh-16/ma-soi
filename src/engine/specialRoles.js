@@ -1,14 +1,12 @@
 const crypto = require('crypto');
 
 /**
- * Xử lý các vai có cơ chế đặc biệt mà dữ liệu chung chưa mô tả hết:
- * - Cupid (ghép đôi đêm 1, chết theo nhau, cặp đôi khác phe thành Phe thứ ba)
- * - Hầu gái (chọn Chủ nhân đêm 1, Chủ nhân chết lập tức thừa kế vai và phe)
- * - Cô bé (mỗi đêm nhận 1 manh mối gồm 1 Ma sói thật và 1 người không phải Sói)
- * - Phù thủy (biết nạn nhân sói cắn, cứu/độc mỗi loại 1 lần, mặc định không dùng cả 2 trong 1 đêm)
- * - Bán sói (bị Sói cắn không bảo vệ/cứu thì không chết mà hóa thành Ma sói từ đêm sau)
- * - Thợ săn (luôn được bắn 1 người khi chết bởi mọi nguyên nhân)
- * - Phe thứ ba (lynched_day, last_standing, survive_to_end)
+ * Xử lý các vai có cơ chế đặc biệt cho toàn bộ 33 lá bài Ma Sói:
+ * - Cupid, Hầu gái, Cô bé, Phù thủy, Bán sói, Thợ săn, Phe thứ ba
+ * - Sói Con, Sói Đầu Đàn, Sói Ẩn Mình, Sói Nguyền, Bạch Lang Vương
+ * - Già làng, Pháp sư câm, Thị trưởng, Thám tử, Chàng ngốc, Kẻ đỡ đòn,
+ *   Gấu thuần hóa, Cáo, Hiệp sĩ gỉ sét, Giám ngục, Hai chị em, Kẻ gây rối
+ * - Kẻ chán đời, Kẻ thổi sáo, Sát thủ, Thiên sứ, Đứa trẻ hoang dã
  */
 
 function formatTeamText(team) {
@@ -17,16 +15,153 @@ function formatTeamText(team) {
   return 'Phe Dân làng';
 }
 
-function getAliveWolfTeammatesList(room) {
+function getSpecialHandler(player, rolesMap) {
+  if (!player) return null;
+  const role = rolesMap?.get(player.roleId);
+  return role?.actionParams?.specialHandler || null;
+}
+
+function hasSpecial(player, rolesMap, handlerName) {
+  if (!player) return false;
+  return getSpecialHandler(player, rolesMap) === handlerName || player.roleId === handlerName;
+}
+
+// Danh sách các thành viên dậy cùng bầy Ma sói ban đêm (gồm cả Bạch Lang Vương)
+function isWolfPackParticipant(player, rolesMap) {
+  if (!player) return false;
+  return (
+    player.currentTeam === 'werewolf' ||
+    Boolean(player.statuses?.turnedWolf) ||
+    hasSpecial(player, rolesMap, 'white_wolf')
+  );
+}
+
+// Nhóm biểu kiến khi bị soi bởi Tiên tri / Thám tử / Cáo / Gấu / Cô bé (Sói Ẩn Mình ngụy trang thành Dân)
+function getApparentTeam(player, rolesMap) {
+  if (!player) return 'villager';
+  if (hasSpecial(player, rolesMap, 'hidden_wolf')) return 'villager';
+  if (player.statuses?.turnedWolf) return 'werewolf';
+  return player.currentTeam;
+}
+
+function isWolfForInspect(player, rolesMap) {
+  if (!player) return false;
+  if (hasSpecial(player, rolesMap, 'hidden_wolf')) return false;
+  if (player.currentTeam === 'werewolf' || player.statuses?.turnedWolf) return true;
+  if (hasSpecial(player, rolesMap, 'white_wolf')) return true;
+  return false;
+}
+
+function getWolfVoteWeight(player, rolesMap) {
+  return hasSpecial(player, rolesMap, 'alpha_wolf') ? 2 : 1;
+}
+
+function getAliveWolfTeammatesList(room, rolesMap = null) {
   return room.players
-    .filter((p) => p.alive && p.currentTeam === 'werewolf')
+    .filter((p) => p.alive && isWolfPackParticipant(p, rolesMap))
     .map((w) => ({ publicId: w.publicId, displayName: w.displayName }));
 }
 
-function getAllWolfTeammatesList(room) {
+function getAllWolfTeammatesList(room, rolesMap = null) {
   return room.players
-    .filter((p) => p.currentTeam === 'werewolf')
+    .filter((p) => isWolfPackParticipant(p, rolesMap))
     .map((w) => ({ publicId: w.publicId, displayName: w.displayName }));
+}
+
+// Helper dùng chung tìm 2 người sống liền kề theo vòng tròn phòng
+function getAdjacentAlivePlayers(room, centerPlayer) {
+  const aliveList = room.players.filter((p) => p.alive);
+  if (aliveList.length <= 1) return { left: null, right: null, group: aliveList };
+
+  const idx = aliveList.findIndex((p) => p.publicId === centerPlayer.publicId);
+  if (idx === -1) return { left: null, right: null, group: [] };
+
+  const left = aliveList[(idx - 1 + aliveList.length) % aliveList.length];
+  const right = aliveList[(idx + 1) % aliveList.length];
+  const uniqueMap = new Map();
+  for (const p of [left, centerPlayer, right]) {
+    if (p) uniqueMap.set(p.publicId, p);
+  }
+  return { left, right, group: [...uniqueMap.values()] };
+}
+
+// Helper dùng chung để biến một người chơi thành Ma sói (Bán sói, Sói Nguyền, Đứa trẻ hoang dã)
+function transformPlayerToWerewolf({
+  room,
+  game,
+  player,
+  rolesMap,
+  io,
+  events = null,
+  playerNotice,
+  wolfNotice,
+  publicEvent,
+  logKey = 'halfWolfLog',
+  logText
+}) {
+  if (!player || player.statuses?.turnedWolf) return false;
+  const role = rolesMap.get(player.roleId);
+  player.statuses.turnedWolf = true;
+  player.currentTeam = 'werewolf';
+
+  const wolfList = getAllWolfTeammatesList(room, rolesMap);
+  if (events && publicEvent) events.push(publicEvent);
+
+  io.to(`player:${player.sessionId}`).emit('game:your_role', {
+    role: {
+      id: role?.id || player.roleId,
+      name: `${role?.name || player.roleId} (Đã hóa sói)`,
+      emoji: '🐺',
+      team: 'werewolf',
+      description: playerNotice || 'Bạn đã hóa thành Ma sói! Từ đêm sau bạn tham gia bỏ phiếu cùng bầy sói.'
+    },
+    wolfTeammates: wolfList
+  });
+  io.to(`player:${player.sessionId}`).emit('game:night_feedback', {
+    message: `🐺 ${playerNotice || 'Bạn đã hóa thành Ma sói từ đêm sau!'}`
+  });
+
+  for (const wolf of room.players) {
+    if (wolf.alive && isWolfPackParticipant(wolf, rolesMap) && wolf.publicId !== player.publicId) {
+      const wRole = rolesMap.get(wolf.roleId);
+      if (wRole) {
+        io.to(`player:${wolf.sessionId}`).emit('game:your_role', {
+          role: {
+            id: wRole.id,
+            name: wRole.name,
+            emoji: wRole.emoji,
+            team: wolf.currentTeam,
+            description: wRole.description
+          },
+          wolfTeammates: wolfList
+        });
+      }
+      io.to(`player:${wolf.sessionId}`).emit('game:night_feedback', {
+        message: `🐺 ${wolfNotice || `${player.displayName} vừa gia nhập bầy Ma sói!`}`
+      });
+    }
+  }
+
+  if (game?.nightActions && logText) {
+    game.nightActions[logKey] = logText;
+  }
+
+  if (player.statuses?.loverId) {
+    const partner = room.players.find((p) => p.publicId === player.statuses.loverId);
+    if (partner) {
+      const isMixed = player.currentTeam !== partner.currentTeam;
+      io.to(`player:${player.sessionId}`).emit('game:lover_assigned', {
+        lover: { publicId: partner.publicId, displayName: partner.displayName },
+        isMixedTeam: isMixed
+      });
+      io.to(`player:${partner.sessionId}`).emit('game:lover_assigned', {
+        lover: { publicId: player.publicId, displayName: player.displayName },
+        isMixedTeam: isMixed
+      });
+    }
+  }
+
+  return true;
 }
 
 // === 1. CUPID (GHÉP ĐÔI ĐÊM 1) ===
@@ -86,10 +221,15 @@ function applyMaidInheritanceOnDeath({ room, game, deadPlayer, rolesMap, io }) {
       maid.statuses.witchSaveLeft = deadPlayer.statuses?.witchSaveLeft ?? 1;
       maid.statuses.witchKillLeft = deadPlayer.statuses?.witchKillLeft ?? 1;
     }
+    if (hasSpecial(deadPlayer, rolesMap, 'cursed_wolf')) {
+      maid.statuses.curseLeft = deadPlayer.statuses?.curseLeft ?? 1;
+    }
+    if (hasSpecial(deadPlayer, rolesMap, 'troublemaker')) {
+      maid.statuses.troublemakerLeft = deadPlayer.statuses?.troublemakerLeft ?? 1;
+    }
 
-    const wolfList = maid.currentTeam === 'werewolf' ? getAllWolfTeammatesList(room) : null;
+    const wolfList = isWolfPackParticipant(maid, rolesMap) ? getAllWolfTeammatesList(room, rolesMap) : null;
 
-    // Cập nhật ngay vai mới cho Hầu gái
     io.to(`player:${maid.sessionId}`).emit('game:your_role', {
       role: {
         id: deadRole.id,
@@ -104,10 +244,9 @@ function applyMaidInheritanceOnDeath({ room, game, deadPlayer, rolesMap, io }) {
       message: `🛎️ Chủ nhân ${deadPlayer.displayName} đã chết! Bạn lập tức thừa kế vai ${deadRole.emoji || ''} ${deadRole.name} (${formatTeamText(maid.currentTeam)}).`
     });
 
-    // Nếu Hầu gái trở thành Ma sói -> thông báo cho đồng bọn Sói còn sống
     if (maid.currentTeam === 'werewolf') {
       for (const wolf of room.players) {
-        if (wolf.alive && wolf.currentTeam === 'werewolf' && wolf.publicId !== maid.publicId) {
+        if (wolf.alive && isWolfPackParticipant(wolf, rolesMap) && wolf.publicId !== maid.publicId) {
           const wRole = rolesMap.get(wolf.roleId);
           if (wRole) {
             io.to(`player:${wolf.sessionId}`).emit('game:your_role', {
@@ -137,14 +276,40 @@ function applyMaidInheritanceOnDeath({ room, game, deadPlayer, rolesMap, io }) {
   }
 }
 
-// === 3. CÔ BÉ (MANH MỐI 1 SÓI + 1 KHÔNG PHẢI SÓI MỖI ĐÊM) ===
-function generateLittleGirlHint(room, game, actor) {
-  const aliveWolves = room.players.filter((p) => p.alive && p.currentTeam === 'werewolf');
+// === 3. ĐỨA TRẺ HOANG DÃ (CHỌN HÌNH MẪU & HÓA SÓI KHI HÌNH MẪU CHẾT) ===
+function applyWildChildModel({ game, actor, model }) {
+  actor.statuses.roleModelId = model.publicId;
+  game.nightActions.wildChildLog = `Đứa trẻ hoang dã (${actor.displayName}) chọn Hình mẫu là ${model.displayName}.`;
+  return `🧒 Bạn đã chọn ${model.displayName} làm Hình mẫu. Nếu người này chết, bạn sẽ hóa thành Ma sói.`;
+}
+
+function triggerWildChildOnDeath({ room, game, deadPlayer, rolesMap, io }) {
+  const children = room.players.filter(
+    (p) => p.alive && !p.statuses?.turnedWolf && p.statuses?.roleModelId === deadPlayer.publicId
+  );
+  for (const child of children) {
+    transformPlayerToWerewolf({
+      room,
+      game,
+      player: child,
+      rolesMap,
+      io,
+      playerNotice: `Hình mẫu ${deadPlayer.displayName} của bạn đã chết! Bạn lập tức hóa thành Ma sói từ đêm sau.`,
+      wolfNotice: `${child.displayName} (Đứa trẻ hoang dã) mất Hình mẫu nên đã hóa thành Ma sói và gia nhập bầy!`,
+      logKey: 'wildChildTransformLog',
+      logText: `${child.displayName} hóa thành Ma sói vì Hình mẫu ${deadPlayer.displayName} đã chết.`
+    });
+  }
+}
+
+// === 4. CÔ BÉ & HAI CHỊ EM ===
+function generateLittleGirlHint(room, game, actor, rolesMap = null) {
+  const aliveWolves = room.players.filter((p) => p.alive && isWolfForInspect(p, rolesMap));
   let aliveNonWolves = room.players.filter(
-    (p) => p.alive && p.currentTeam !== 'werewolf' && p.publicId !== actor.publicId
+    (p) => p.alive && !isWolfForInspect(p, rolesMap) && p.publicId !== actor.publicId
   );
   if (aliveNonWolves.length === 0) {
-    aliveNonWolves = room.players.filter((p) => p.alive && p.currentTeam !== 'werewolf');
+    aliveNonWolves = room.players.filter((p) => p.alive && !isWolfForInspect(p, rolesMap));
   }
 
   if (aliveWolves.length === 0 || aliveNonWolves.length === 0) {
@@ -168,89 +333,144 @@ function generateLittleGirlHint(room, game, actor) {
   return msg;
 }
 
-// === 4. BÁN SÓI (BỊ SÓI CẮN KHÔNG ĐƯỢC CỨU/BẢO VỆ -> HÓA SÓI) ===
+function buildTwoSistersMessage(room, rolesMap, actor) {
+  const sisters = room.players.filter(
+    (p) => p.alive && p.publicId !== actor.publicId && hasSpecial(p, rolesMap, 'two_sisters')
+  );
+  if (sisters.length === 0) {
+    return '👭 Đêm nay không có người Chị Em nào khác đang sống trong phòng.';
+  }
+  return `👭 Hai chị em nhận mặt nhau: Người chị em phe Dân làng của bạn là ${sisters.map((s) => s.displayName).join(', ')}.`;
+}
+
+// === 5. BÁN SÓI ===
 function tryHalfWolfTransform({ room, game, victim, rolesMap, io, events }) {
-  const role = rolesMap.get(victim.roleId);
-  const isHalfWolf = role?.actionParams?.specialHandler === 'half_wolf' || victim.roleId === 'half_wolf';
+  const isHalfWolf = hasSpecial(victim, rolesMap, 'half_wolf');
   if (!isHalfWolf || victim.statuses?.turnedWolf) {
     return false;
   }
-
-  victim.statuses.turnedWolf = true;
-  victim.currentTeam = 'werewolf';
-
-  const wolfList = getAllWolfTeammatesList(room);
-  events.push(`${victim.displayName} (Bán sói) bị Ma sói cắn và đã hóa thành Ma sói!`);
-
-  // Gửi thông báo riêng cho Bán sói vừa hóa sói
-  io.to(`player:${victim.sessionId}`).emit('game:your_role', {
-    role: {
-      id: role.id,
-      name: `${role.name} (Đã hóa sói)`,
-      emoji: '🐺',
-      team: 'werewolf',
-      description: 'Bạn đã bị Ma sói cắn và hóa thành Ma sói! Từ đêm sau bạn tham gia bỏ phiếu cùng bầy sói.'
-    },
-    wolfTeammates: wolfList
+  return transformPlayerToWerewolf({
+    room,
+    game,
+    player: victim,
+    rolesMap,
+    io,
+    events,
+    publicEvent: `${victim.displayName} (Bán sói) bị Ma sói cắn và đã hóa thành Ma sói!`,
+    playerNotice: 'Bạn đã bị Ma sói cắn đêm qua nhưng không chết — bạn đã hóa thành Ma sói từ đêm sau!',
+    wolfNotice: `${victim.displayName} là Bán sói bị cắn đêm qua và đã gia nhập bầy Ma sói!`,
+    logKey: 'halfWolfLog',
+    logText: `${victim.displayName} hóa thành Ma sói.`
   });
-  io.to(`player:${victim.sessionId}`).emit('game:night_feedback', {
-    message: '🌑 Bạn đã bị Ma sói cắn đêm qua nhưng không chết — bạn đã hóa thành Ma sói từ đêm sau!'
-  });
-
-  // Báo cho các Ma sói khác biết có đồng đội mới
-  for (const wolf of room.players) {
-    if (wolf.alive && wolf.currentTeam === 'werewolf' && wolf.publicId !== victim.publicId) {
-      const wRole = rolesMap.get(wolf.roleId);
-      if (wRole) {
-        io.to(`player:${wolf.sessionId}`).emit('game:your_role', {
-          role: {
-            id: wRole.id,
-            name: wRole.name,
-            emoji: wRole.emoji,
-            team: wolf.currentTeam,
-            description: wRole.description
-          },
-          wolfTeammates: wolfList
-        });
-      }
-      io.to(`player:${wolf.sessionId}`).emit('game:night_feedback', {
-        message: `🐺 ${victim.displayName} là Bán sói bị cắn đêm qua và đã gia nhập bầy Ma sói!`
-      });
-    }
-  }
-
-  if (game?.nightActions) {
-    game.nightActions.halfWolfLog = `${victim.displayName} hóa thành Ma sói.`;
-  }
-
-  // Cập nhật trạng thái cặp đôi Cupid nếu Bán sói đang được ghép đôi
-  if (victim.statuses?.loverId) {
-    const partner = room.players.find((p) => p.publicId === victim.statuses.loverId);
-    if (partner) {
-      const isMixed = victim.currentTeam !== partner.currentTeam;
-      io.to(`player:${victim.sessionId}`).emit('game:lover_assigned', {
-        lover: { publicId: partner.publicId, displayName: partner.displayName },
-        isMixedTeam: isMixed
-      });
-      io.to(`player:${partner.sessionId}`).emit('game:lover_assigned', {
-        lover: { publicId: victim.publicId, displayName: victim.displayName },
-        isMixedTeam: isMixed
-      });
-    }
-  }
-
-  return true;
 }
 
-// === 5. KIỂM TRA ĐIỀU KIỆN THẮNG (BAO GỒM PHE THỨ BA & CẶP ĐÔI CUPID) ===
-function checkWinConditionWithSpecials({ room, game, rolesMap, justLynchedPlayer = null }) {
-  // 1) Phe thứ ba thắng ngay khi bị treo cổ ban ngày (kiểu Kẻ chán đời / Jester)
+// === 6. THÁM TỬ, CÁO, GẤU THUẦN HÓA, HIỆP SĨ GỈ SÉT ===
+function inspectDetectivePair(rolesMap, p1, p2) {
+  const same = getApparentTeam(p1, rolesMap) === getApparentTeam(p2, rolesMap);
+  return {
+    same,
+    message: same
+      ? `🕵️ Kết quả điều tra: ${p1.displayName} và ${p2.displayName} THUỘC CÙNG MỘT PHE.`
+      : `🕵️ Kết quả điều tra: ${p1.displayName} và ${p2.displayName} KHÁC PHE NHAU.`
+  };
+}
+
+function inspectFoxArea(room, rolesMap, actor, centerTarget) {
+  const { group } = getAdjacentAlivePlayers(room, centerTarget);
+  const hasWolf = group.some((p) => isWolfForInspect(p, rolesMap));
+  const names = group.map((p) => p.displayName).join(', ');
+
+  if (hasWolf) {
+    return {
+      hasWolf: true,
+      message: `🦊 Đánh hơi nhóm (${names}): CÓ ít nhất 1 Ma sói! Bạn vẫn giữ nguyên năng lực.`
+    };
+  }
+  actor.statuses.foxLostPower = true;
+  return {
+    hasWolf: false,
+    message: `🦊 Đánh hơi nhóm (${names}): KHÔNG có Ma sói nào. Bạn đã mất năng lực từ đêm sau!`
+  };
+}
+
+function triggerBearTamerMorning(room, rolesMap, events) {
+  const bearTamers = room.players.filter((p) => p.alive && hasSpecial(p, rolesMap, 'bear_tamer'));
+  for (const tamer of bearTamers) {
+    const { left, right } = getAdjacentAlivePlayers(room, tamer);
+    const neighbors = [left, right].filter((n) => n && n.publicId !== tamer.publicId);
+    if (neighbors.some((n) => isWolfForInspect(n, rolesMap))) {
+      events.push(`🐻 Gấu gầm! Có Ma sói ở ngay sát bên Gấu thuần hóa (${tamer.displayName})!`);
+    }
+  }
+}
+
+function triggerRustyKnightOnWolfBite({ room, game, victim, rolesMap, events }) {
+  if (!hasSpecial(victim, rolesMap, 'rusty_knight')) return;
+
+  // Tìm con Sói còn sống gần nhất theo vòng tròn quanh Hiệp sĩ
+  const total = room.players.length;
+  const startIdx = room.players.findIndex((p) => p.publicId === victim.publicId);
+  if (startIdx === -1) return;
+
+  let nearestWolf = null;
+  for (let dist = 1; dist < total; dist += 1) {
+    const candidates = [
+      room.players[(startIdx - dist + total) % total],
+      room.players[(startIdx + dist) % total]
+    ];
+    for (const c of candidates) {
+      if (c && c.alive && isWolfPackParticipant(c, rolesMap)) {
+        nearestWolf = c;
+        break;
+      }
+    }
+    if (nearestWolf) break;
+  }
+
+  if (nearestWolf) {
+    nearestWolf.statuses.rustyDieDay = game.dayNumber + 1;
+    if (events) {
+      events.push(`⚔️ Hiệp sĩ gỉ sét (${victim.displayName}) đã làm một con Ma sói bị nhiễm gỉ sét và sẽ chết vào đêm tới!`);
+    }
+  }
+}
+
+// === 7. KIỂM TRA ĐIỀU KIỆN THẮNG (BAO GỒM THIÊN SỨ, KẺ THỔI SÁO, CẶP ĐÔI, PHE THỨ BA) ===
+function checkWinConditionWithSpecials({
+  room,
+  game,
+  rolesMap,
+  justLynchedPlayer = null,
+  justDiedPlayers = []
+}) {
+  // 1) Thiên sứ thắng ngay nếu bị chết ở Ngày 1 hoặc Đêm 1
+  if (game?.dayNumber === 1) {
+    const deadAngel =
+      justDiedPlayers.find((p) => hasSpecial(p, rolesMap, 'angel') && !p.alive && p.currentTeam === 'third_party') ||
+      room.players.find(
+        (p) =>
+          hasSpecial(p, rolesMap, 'angel') &&
+          p.currentTeam === 'third_party' &&
+          !p.alive &&
+          p.deathInfo?.dayNumber === 1
+      );
+    if (deadAngel) {
+      return {
+        winnerTeam: 'third_party',
+        winnerLabel: `😇 Phe thứ ba: Thiên sứ (${deadAngel.displayName}) chiến thắng vì bị loại ngay trong Ngày/Đêm 1!`,
+        winnerPlayerPublicId: deadAngel.publicId,
+        winnerRoleId: deadAngel.roleId
+      };
+    }
+  }
+
+  // 2) Phe thứ ba thắng ngay khi bị treo cổ ban ngày (kiểu Kẻ chán đời / Jester)
   if (justLynchedPlayer && justLynchedPlayer.currentTeam === 'third_party') {
     const lynchRole = rolesMap.get(justLynchedPlayer.roleId);
     if (lynchRole?.thirdPartyWinCondition === 'lynched_day') {
       return {
         winnerTeam: 'third_party',
-        winnerLabel: `🎭 Phe thứ ba (${lynchRole.name} - ${justLynchedPlayer.displayName}) chiến thắng vì bị treo cổ!`,
+        winnerLabel: `🃏 Phe thứ ba (${lynchRole.name} - ${justLynchedPlayer.displayName}) chiến thắng vì bị treo cổ!`,
         winnerPlayerPublicId: justLynchedPlayer.publicId,
         winnerRoleId: lynchRole.id
       };
@@ -259,7 +479,23 @@ function checkWinConditionWithSpecials({ room, game, rolesMap, justLynchedPlayer
 
   const alive = room.players.filter((p) => p.alive);
 
-  // 2) Cặp đôi Cupid khác phe sống sót cuối cùng (còn đúng 2 người là cặp đôi)
+  // 3) Kẻ thổi sáo: thắng ngay khi tất cả người chơi còn sống (ngoài Kẻ thổi sáo) đều đã bị thôi miên
+  const alivePipers = alive.filter((p) => hasSpecial(p, rolesMap, 'pied_piper'));
+  if (alivePipers.length > 0 && alive.length > alivePipers.length) {
+    const othersAllCharmed = alive
+      .filter((p) => !hasSpecial(p, rolesMap, 'pied_piper'))
+      .every((p) => Boolean(p.statuses?.charmed));
+    if (othersAllCharmed) {
+      return {
+        winnerTeam: 'third_party',
+        winnerLabel: `🎶 Phe thứ ba: Kẻ thổi sáo (${alivePipers.map((p) => p.displayName).join(', ')}) đã thôi miên cả làng và chiến thắng!`,
+        winnerPlayerPublicId: alivePipers.length === 1 ? alivePipers[0].publicId : undefined,
+        winnerRoleId: 'pied_piper'
+      };
+    }
+  }
+
+  // 4) Cặp đôi Cupid khác phe sống sót cuối cùng (còn đúng 2 người là cặp đôi)
   if (Array.isArray(game?.lovers) && game.lovers.length === 2 && alive.length === 2) {
     const [id1, id2] = game.lovers;
     const p1 = alive.find((p) => p.publicId === id1);
@@ -272,7 +508,7 @@ function checkWinConditionWithSpecials({ room, game, rolesMap, justLynchedPlayer
     }
   }
 
-  // 3) Phe thứ ba có điều kiện sống sót một mình cuối cùng (last_standing)
+  // 5) Phe thứ ba có điều kiện sống sót một mình cuối cùng (Bạch Lang Vương, Sát Thủ, v.v.)
   const aliveLastStanding = alive.filter((p) => {
     if (p.currentTeam !== 'third_party') return false;
     return rolesMap.get(p.roleId)?.thirdPartyWinCondition === 'last_standing';
@@ -289,7 +525,7 @@ function checkWinConditionWithSpecials({ room, game, rolesMap, justLynchedPlayer
     }
   }
 
-  // 4) Điều kiện thắng chuẩn: chỉ kết thúc khi không còn phe thứ ba dạng last_standing đang sống
+  // 6) Điều kiện thắng chuẩn: chỉ kết thúc khi không còn phe thứ ba dạng last_standing đang sống
   if (aliveLastStanding.length > 0) {
     return null;
   }
@@ -315,12 +551,27 @@ function checkWinConditionWithSpecials({ room, game, rolesMap, justLynchedPlayer
 }
 
 module.exports = {
+  getSpecialHandler,
+  hasSpecial,
+  isWolfPackParticipant,
+  getApparentTeam,
+  isWolfForInspect,
+  getWolfVoteWeight,
   getAliveWolfTeammatesList,
   getAllWolfTeammatesList,
+  getAdjacentAlivePlayers,
+  transformPlayerToWerewolf,
   applyCupidPair,
   applyMaidMaster,
   applyMaidInheritanceOnDeath,
+  applyWildChildModel,
+  triggerWildChildOnDeath,
   generateLittleGirlHint,
+  buildTwoSistersMessage,
   tryHalfWolfTransform,
+  inspectDetectivePair,
+  inspectFoxArea,
+  triggerBearTamerMorning,
+  triggerRustyKnightOnWolfBite,
   checkWinConditionWithSpecials
 };

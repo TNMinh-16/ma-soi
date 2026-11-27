@@ -23,6 +23,50 @@
       "isDefault": true
     },
     {
+      "id": "two_sisters",
+      "name": "Hai chị em",
+      "emoji": "👭",
+      "team": "villager",
+      "description": "Đêm đầu tiên tỉnh dậy nhận mặt nhau, biết chắc người chị em còn lại thuộc phe Dân làng.",
+      "nightOrder": 12,
+      "activeNights": "first_only",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "two_sisters"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "wild_child",
+      "name": "Đứa trẻ hoang dã",
+      "emoji": "🧒",
+      "team": "villager",
+      "description": "Đêm đầu tiên chọn 1 Hình mẫu. Ban đầu thuộc phe Dân làng; nếu Hình mẫu chết vì bất kỳ nguyên nhân nào, bạn lập tức hóa thành Ma sói.",
+      "nightOrder": 14,
+      "activeNights": "first_only",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "wild_child"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
       "id": "maid",
       "name": "Hầu gái",
       "emoji": "🛎️",
@@ -40,6 +84,28 @@
         "killUses": 0,
         "revealMode": "team",
         "specialHandler": "maid"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "jailer",
+      "name": "Giám ngục",
+      "emoji": "⛓️",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người để nhốt vào ngục (không chọn cùng 1 người 2 đêm liên tiếp). Người bị nhốt được bảo vệ khỏi bị giết ban đêm nhưng cũng bị khóa kỹ năng đêm đó.",
+      "nightOrder": 18,
+      "activeNights": "every",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": false,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "jailer"
       },
       "thirdPartyWinCondition": null,
       "isDefault": true
@@ -67,6 +133,28 @@
       "isDefault": true
     },
     {
+      "id": "silencer",
+      "name": "Pháp sư câm",
+      "emoji": "🤐",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người bị bịt miệng vào ngày hôm sau (không thể chat ban ngày; không được chọn cùng 1 người 2 đêm liên tiếp).",
+      "nightOrder": 25,
+      "activeNights": "every",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": false,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "silencer"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
       "id": "werewolf",
       "name": "Ma sói",
       "emoji": "🐺",
@@ -86,6 +174,116 @@
         "specialHandler": null
       },
       "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "wolf_cub",
+      "name": "Sói Con",
+      "emoji": "🐾",
+      "team": "werewolf",
+      "description": "Đồng bọn Ma sói. Khi Sói Con chết vì bất kỳ nguyên nhân nào, đêm tiếp theo bầy Ma sói nổi giận và được cắn tối đa 2 nạn nhân.",
+      "nightOrder": 30,
+      "activeNights": "every",
+      "actionType": "wolf_vote",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "wolf_cub"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "alpha_wolf",
+      "name": "Sói Đầu Đàn",
+      "emoji": "👑",
+      "team": "werewolf",
+      "description": "Thủ lĩnh bầy Sói. Phiếu cắn ban đêm của Sói Đầu Đàn trong bầy Ma sói được tính trọng số 2 phiếu.",
+      "nightOrder": 30,
+      "activeNights": "every",
+      "actionType": "wolf_vote",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "alpha_wolf"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "hidden_wolf",
+      "name": "Sói Ẩn Mình",
+      "emoji": "🌑",
+      "team": "werewolf",
+      "description": "Thuộc phe Ma sói và cùng đi cắn ban đêm, nhưng Tiên tri soi phe sẽ thấy bạn là \"Không phải Ma sói\".",
+      "nightOrder": 30,
+      "activeNights": "every",
+      "actionType": "wolf_vote",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "hidden_wolf"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "cursed_wolf",
+      "name": "Sói Nguyền",
+      "emoji": "😈",
+      "team": "werewolf",
+      "description": "Thuộc bầy Ma sói. Có 1 lần duy nhất trong ván chọn nguyền người vừa bị Sói cắn để biến họ thành Ma sói thay vì giết.",
+      "nightOrder": 32,
+      "activeNights": "every",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "cursed_wolf"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "white_wolf",
+      "name": "Bạch Lang Vương",
+      "emoji": "🤍",
+      "team": "third_party",
+      "description": "Phe thứ ba. Đêm nào cũng dậy cắn cùng bầy Sói, nhưng mỗi 2 đêm (đêm chẵn) được dậy riêng để giết 1 con Ma sói khác. Thắng khi sống sót cuối cùng.",
+      "nightOrder": 35,
+      "activeNights": "every",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "white_wolf"
+      },
+      "thirdPartyWinCondition": "last_standing",
       "isDefault": true
     },
     {
@@ -111,6 +309,94 @@
       "isDefault": true
     },
     {
+      "id": "mystic_seer",
+      "name": "Nhà ngoại cảm",
+      "emoji": "🧿",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người chơi để soi ra chính xác tên lá bài của người đó.",
+      "nightOrder": 41,
+      "activeNights": "every",
+      "actionType": "inspect_role",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "exact_role",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "detective",
+      "name": "Thám tử",
+      "emoji": "🕵️",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 2 người chơi để điều tra xem họ thuộc cùng một phe hay khác phe nhau.",
+      "nightOrder": 42,
+      "activeNights": "every",
+      "actionType": "select_two",
+      "actionParams": {
+        "targetCount": 2,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "detective"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "fox",
+      "name": "Cáo",
+      "emoji": "🦊",
+      "team": "villager",
+      "description": "Mỗi đêm chọn 1 người để đánh hơi nhóm 3 người liền kề (người đó + 2 người sát cạnh). Nếu có Ma sói sẽ được báo; nếu không có Sói nào, bạn mất năng lực vĩnh viễn.",
+      "nightOrder": 44,
+      "activeNights": "every",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": true,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "fox"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "serial_killer",
+      "name": "Sát thủ",
+      "emoji": "🔪",
+      "team": "third_party",
+      "description": "Phe thứ ba. Mỗi đêm chọn 1 người để ám sát (xuyên qua Bảo vệ) và miễn nhiễm với cú cắn của Ma sói. Thắng khi là người sống sót cuối cùng.",
+      "nightOrder": 45,
+      "activeNights": "every",
+      "actionType": "select_one",
+      "actionParams": {
+        "targetCount": 1,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "serial_killer"
+      },
+      "thirdPartyWinCondition": "last_standing",
+      "isDefault": true
+    },
+    {
       "id": "witch",
       "name": "Phù thủy",
       "emoji": "🧪",
@@ -129,6 +415,50 @@
         "allowBothPotionsSameNight": false,
         "revealMode": "team",
         "specialHandler": "witch"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "pied_piper",
+      "name": "Kẻ thổi sáo",
+      "emoji": "🎶",
+      "team": "third_party",
+      "description": "Phe thứ ba. Mỗi đêm chọn tối đa 2 người để thôi miên. Bạn thắng ngay lập tức khi toàn bộ người chơi còn sống đều đã bị thôi miên.",
+      "nightOrder": 55,
+      "activeNights": "every",
+      "actionType": "select_two",
+      "actionParams": {
+        "targetCount": 2,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "pied_piper"
+      },
+      "thirdPartyWinCondition": "last_standing",
+      "isDefault": true
+    },
+    {
+      "id": "troublemaker",
+      "name": "Kẻ gây rối",
+      "emoji": "🌪️",
+      "team": "villager",
+      "description": "Có 1 lần duy nhất trong ván kích hoạt năng lực vào ban đêm để khiến ngày hôm sau cả làng treo cổ 2 người có số phiếu cao nhất.",
+      "nightOrder": 58,
+      "activeNights": "every",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": 1,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "troublemaker"
       },
       "thirdPartyWinCondition": null,
       "isDefault": true
@@ -197,6 +527,182 @@
         "specialHandler": "half_wolf"
       },
       "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "elder",
+      "name": "Già làng",
+      "emoji": "👴",
+      "team": "villager",
+      "description": "Có 2 mạng trước cú cắn của Ma sói. Nếu bị Dân làng treo cổ, Thợ săn bắn hoặc Phù thủy đầu độc, toàn bộ phe Dân làng mất kỹ năng đặc biệt.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "elder"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "mayor",
+      "name": "Thị trưởng",
+      "emoji": "🎖️",
+      "team": "villager",
+      "description": "Phiếu bỏ phiếu treo cổ ban ngày của Thị trưởng được tính là 2 phiếu.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "mayor"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "idiot",
+      "name": "Chàng ngốc",
+      "emoji": "🤪",
+      "team": "villager",
+      "description": "Nếu bị Dân làng bỏ phiếu treo cổ ban ngày, Chàng ngốc được tha chết và lật danh tính, nhưng từ đó mất quyền bỏ phiếu.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "idiot"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "scapegoat",
+      "name": "Kẻ đỡ đòn",
+      "emoji": "🐐",
+      "team": "villager",
+      "description": "Nếu kết quả bỏ phiếu treo cổ ban ngày bị hòa phiếu, Kẻ đỡ đòn sẽ chết thay để kết thúc cuộc bỏ phiếu.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "scapegoat"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "bear_tamer",
+      "name": "Gấu thuần hóa",
+      "emoji": "🐻",
+      "team": "villager",
+      "description": "Mỗi buổi sáng nếu Gấu thuần hóa còn sống và trong 2 người liền kề có ít nhất 1 Ma sói, hệ thống sẽ báo \"Gấu gầm!\".",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "bear_tamer"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "rusty_knight",
+      "name": "Hiệp sĩ gỉ sét",
+      "emoji": "⚔️",
+      "team": "villager",
+      "description": "Nếu bị Ma sói cắn chết, con Ma sói ở gần Hiệp sĩ nhất sẽ nhiễm gỉ sét và chết vào cuối đêm hôm sau.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "rusty_knight"
+      },
+      "thirdPartyWinCondition": null,
+      "isDefault": true
+    },
+    {
+      "id": "jester",
+      "name": "Kẻ chán đời",
+      "emoji": "🃏",
+      "team": "third_party",
+      "description": "Phe thứ ba. Mục tiêu duy nhất của bạn là khiến cả làng nghi ngờ và bỏ phiếu treo cổ bạn vào ban ngày — khi đó bạn thắng ngay!",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": null
+      },
+      "thirdPartyWinCondition": "lynched_day",
+      "isDefault": true
+    },
+    {
+      "id": "angel",
+      "name": "Thiên sứ",
+      "emoji": "😇",
+      "team": "third_party",
+      "description": "Phe thứ ba. Bạn thắng ngay lập tức nếu chết trong Đêm 1 hoặc bị treo cổ ở Ngày 1. Nếu sống sót qua Ngày 1, bạn trở thành Dân làng bình thường.",
+      "nightOrder": 0,
+      "activeNights": "none",
+      "actionType": "none",
+      "actionParams": {
+        "targetCount": 0,
+        "allowSelf": false,
+        "allowSameConsecutive": true,
+        "usesPerGame": null,
+        "saveUses": 0,
+        "killUses": 0,
+        "revealMode": "team",
+        "specialHandler": "angel"
+      },
+      "thirdPartyWinCondition": "survive_to_end",
       "isDefault": true
     },
     {

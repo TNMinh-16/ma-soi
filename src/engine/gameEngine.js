@@ -9,7 +9,11 @@ const {
   resolveNightOutcomes
 } = require('./nightResolver');
 const {
+  hasSpecial,
+  isWolfPackParticipant,
   applyMaidInheritanceOnDeath,
+  triggerWildChildOnDeath,
+  triggerBearTamerMorning,
   checkWinConditionWithSpecials
 } = require('./specialRoles');
 const { cleanDisplayName } = require('../utils/text');
@@ -131,6 +135,7 @@ class GameEngine {
     const shuffled = shuffleSecure(deckCards);
     room.players.forEach((player, idx) => {
       const role = shuffled[idx];
+      const sp = role.actionParams?.specialHandler;
       player.roleId = role.id;
       player.initialRoleId = role.id;
       player.currentTeam = role.team;
@@ -139,11 +144,23 @@ class GameEngine {
       player.nameConflictMessage = null;
       player.statuses = {
         lastProtectedTargetId: null,
+        lastJailedTargetId: null,
+        lastSilencedTargetId: null,
         loverId: null,
+        masterId: null,
+        roleModelId: null,
         turnedWolf: false,
         witchSaveLeft: role.actionParams?.saveUses ?? 1,
         witchKillLeft: role.actionParams?.killUses ?? 1,
-        masterId: null
+        curseLeft: sp === 'cursed_wolf' ? (role.actionParams?.usesPerGame ?? 1) : 0,
+        troublemakerLeft: sp === 'troublemaker' ? (role.actionParams?.usesPerGame ?? 1) : 0,
+        elderLives: sp === 'elder' ? 2 : 0,
+        foxLostPower: false,
+        silencedDay: null,
+        lostVote: false,
+        idiotRevealed: false,
+        charmed: false,
+        rustyDieDay: null
       };
     });
 
@@ -162,6 +179,10 @@ class GameEngine {
       stepRuntime: null,
       lovers: null,
       pendingDeathState: null,
+      villagerPowersLost: false,
+      wolfEnrageNight: null,
+      troubleNextDay: false,
+      troubleToday: false,
       dayVotes: { round: 1, candidates: null, ballots: {} },
       chatMessages: [],
       timeline: [],
@@ -170,11 +191,12 @@ class GameEngine {
     };
 
     const wolfList = room.players
-      .filter((p) => p.currentTeam === 'werewolf')
+      .filter((p) => isWolfPackParticipant(p, rolesMap))
       .map((w) => ({ publicId: w.publicId, displayName: w.displayName }));
 
     for (const player of room.players) {
       const role = rolesMap.get(player.roleId);
+      const isWolfView = isWolfPackParticipant(player, rolesMap);
       this.io.to(`player:${player.sessionId}`).emit('game:your_role', {
         role: {
           id: role.id,
@@ -183,7 +205,7 @@ class GameEngine {
           team: role.team,
           description: role.description
         },
-        wolfTeammates: player.currentTeam === 'werewolf' ? wolfList : null
+        wolfTeammates: isWolfView ? wolfList : null
       });
     }
 
@@ -196,9 +218,19 @@ class GameEngine {
       wolfVotes: {},
       wolfConfirmed: {},
       wolfTargetId: null,
+      wolfTargetIds: [],
       pendingWolfVictimId: undefined,
+      pendingWolfVictimIds: undefined,
       protectedTargetId: null,
       protectActorId: null,
+      jailedTargetId: null,
+      jailerActorId: null,
+      silencedTargetIds: [],
+      silencerActorId: null,
+      whiteWolfTargetIds: [],
+      serialKillerTargetIds: [],
+      cursedVictimId: null,
+      cursedWolfLog: null,
       inspectedLog: [],
       witchSaved: false,
       witchKillTargetId: null,
@@ -208,6 +240,10 @@ class GameEngine {
       cupidLog: null,
       maidLog: null,
       maidInheritLog: [],
+      wildChildLog: null,
+      wildChildTransformLog: null,
+      piedPiperLog: [],
+      troublemakerLog: null,
       halfWolfLog: null,
       hunterLog: [],
       customSelections: [],
@@ -219,6 +255,12 @@ class GameEngine {
     const game = room.currentGame;
     if (!game) return;
     const { alivePlayers, deadPlayers } = this.getPublicLists(room);
+    const silencedPublicIds = room.players
+      .filter((p) => p.alive && p.statuses?.silencedDay === game.dayNumber)
+      .map((p) => p.publicId);
+    const lostVotePublicIds = room.players
+      .filter((p) => p.alive && p.statuses?.lostVote)
+      .map((p) => p.publicId);
 
     this.io.to(`room:${room.code}`).emit('game:phase_changed', {
       phase: game.phase,
@@ -227,6 +269,8 @@ class GameEngine {
       announcement: game.lastAnnouncement,
       alivePlayers,
       deadPlayers,
+      silencedPublicIds,
+      lostVotePublicIds,
       enableDayChat: Boolean(room.settings.enableDayChat),
       enableSpectatorForDead: Boolean(room.settings.enableSpectatorForDead),
       allowSelfVote: Boolean(room.settings.allowSelfVote),
@@ -269,11 +313,42 @@ class GameEngine {
     const roles = this.loadRoles();
     const rolesMap = new Map(roles.map((r) => [r.id, r]));
 
+    game.troubleToday = false;
+
+    // Thiên sứ sống sót qua hết Ngày 1 -> từ Đêm 2 trở thành Dân làng bình thường
+    if (game.dayNumber >= 2) {
+      const villagerRole = rolesMap.get('villager');
+      for (const p of room.players) {
+        if (p.alive && hasSpecial(p, rolesMap, 'angel') && p.currentTeam === 'third_party') {
+          p.roleId = 'villager';
+          p.currentTeam = 'villager';
+          if (villagerRole) {
+            this.io.to(`player:${p.sessionId}`).emit('game:your_role', {
+              role: {
+                id: villagerRole.id,
+                name: villagerRole.name,
+                emoji: villagerRole.emoji,
+                team: 'villager',
+                description: 'Bạn đã sống sót qua Ngày 1 và trở thành Dân làng bình thường!'
+              },
+              wolfTeammates: null
+            });
+          }
+          this.io.to(`player:${p.sessionId}`).emit('game:night_feedback', {
+            message: '😇 Bạn đã sống qua Ngày 1 — từ nay bạn trở thành Dân làng!'
+          });
+        }
+      }
+    }
+
     game.phase = 'night';
-    game.nightQueue = buildNightQueue(room, rolesMap, game.dayNumber);
+    game.nightQueue = buildNightQueue(room, rolesMap, game.dayNumber, game);
     game.currentNightStepIndex = -1;
     game.nightActions = this.resetNightActions();
-    game.lastAnnouncement = `Đêm thứ ${game.dayNumber} bắt đầu... Cả làng đi ngủ.`;
+    game.lastAnnouncement =
+      game.wolfEnrageNight === game.dayNumber
+        ? `Đêm thứ ${game.dayNumber} bắt đầu... 🐾 Bầy Ma sói đang nổi giận (được cắn 2 người)!`
+        : `Đêm thứ ${game.dayNumber} bắt đầu... Cả làng đi ngủ.`;
     game.phaseEndsAt = null;
 
     this.emitPhaseChanged(room);
@@ -315,7 +390,7 @@ class GameEngine {
 
     const currentStep = game.nightQueue[game.currentNightStepIndex];
     const stepRole = rolesMap.get(currentStep.roleId);
-    const actors = getStepActors(room, stepRole);
+    const actors = getStepActors(room, stepRole, rolesMap);
 
     const minMs = Math.max(0, Number(room.settings.minNightSeconds ?? 5)) * 1000;
     const maxMs = Math.max(minMs, Number(room.settings.nightSeconds ?? 25) * 1000);
@@ -337,7 +412,7 @@ class GameEngine {
     for (const player of room.players) {
       const isActor = actors.some((a) => a.publicId === player.publicId);
       if (isActor) {
-        const promptData = buildNightPromptForActor(room, stepRole, player, actors, game);
+        const promptData = buildNightPromptForActor(room, stepRole, player, actors, game, rolesMap);
         if (promptData.actionType === 'little_girl_hint' && promptData.extra?.hintMessage) {
           this.io.to(`player:${player.sessionId}`).emit('game:night_feedback', {
             message: promptData.extra.hintMessage
@@ -418,7 +493,7 @@ class GameEngine {
     const roles = this.loadRoles();
     const rolesMap = new Map(roles.map((r) => [r.id, r]));
     const stepRole = rolesMap.get(currentStep.roleId);
-    const actors = getStepActors(room, stepRole);
+    const actors = getStepActors(room, stepRole, rolesMap);
 
     const res = submitNightAction({
       room,
@@ -436,7 +511,7 @@ class GameEngine {
     if (!res.ok) return res;
 
     if (res.wolfSync) {
-      const wolfVotes = buildPublicWolfVotes(room, game);
+      const wolfVotes = buildPublicWolfVotes(room, game, rolesMap);
       const wolfConfirmed = { ...(game.nightActions.wolfConfirmed || {}) };
       for (const w of actors) {
         this.io.to(`player:${w.sessionId}`).emit('game:wolf_sync', {
@@ -462,19 +537,25 @@ class GameEngine {
     return { ok: true };
   }
 
-  // Xử lý dây chuyền cái chết (Chết -> Hầu gái thừa kế + Người yêu Cupid chết theo + Thợ săn bắn)
-  processDeathQueue(room, initialDeaths, { timelineEntry, justLynchedPlayer = null, onComplete }) {
+  // Xử lý dây chuyền cái chết (Chết -> Hầu gái/Đứa trẻ hoang dã + Sói Con + Già làng + Người yêu Cupid + Thợ săn)
+  processDeathQueue(room, initialDeaths, { timelineEntry, justLynchedPlayer = null, justLynchedPlayers = null, onComplete }) {
     const game = room.currentGame;
     if (!game || room.status !== 'playing') return;
 
     const rolesMap = new Map(this.loadRoles().map((r) => [r.id, r]));
     const isContinuing = Boolean(game.pendingDeathState);
+    const lynchedArray = Array.isArray(justLynchedPlayers)
+      ? justLynchedPlayers
+      : justLynchedPlayer
+        ? [justLynchedPlayer]
+        : [];
     const state = game.pendingDeathState || {
       queue: [],
       pendingHunterQueue: [],
       roundDeaths: [],
+      diedPlayers: [],
       timelineEntry,
-      justLynchedPlayer,
+      justLynchedPlayers: lynchedArray,
       onComplete,
       activeHunter: null
     };
@@ -492,8 +573,10 @@ class GameEngine {
       p.alive = false;
       p.deathInfo = {
         cycle: entry.cycle,
-        reason: entry.reason
+        reason: entry.reason,
+        dayNumber: game.dayNumber
       };
+      state.diedPlayers.push(p);
       const deathRecord = {
         publicId: p.publicId,
         displayName: p.displayName,
@@ -507,10 +590,33 @@ class GameEngine {
         }
       }
 
-      // 1) Hầu gái thừa kế ngay nếu Chủ nhân vừa chết
-      applyMaidInheritanceOnDeath({ room, game, deadPlayer: p, rolesMap, io: this.io });
+      // 0) Sói Con chết -> đêm tiếp theo bầy Sói cắn 2 người
+      if (hasSpecial(p, rolesMap, 'wolf_cub')) {
+        game.wolfEnrageNight = game.dayNumber + 1;
+        if (state.timelineEntry) {
+          state.timelineEntry.events.push(`🐾 Sói Con (${p.displayName}) đã chết — đêm tới bầy Ma sói sẽ cắn tối đa 2 người!`);
+        }
+      }
 
-      // 2) Thợ săn được đưa vào hàng đợi bắn khi chết (lưu lại vai TRƯỚC khi xét tiếp)
+      // 0b) Già làng chết bởi Dân làng (treo cổ, Thợ săn, Phù thủy) -> toàn bộ phe Dân mất kỹ năng ban đêm
+      if (
+        hasSpecial(p, rolesMap, 'elder') &&
+        ['lynched', 'hunter_shot', 'witch_poison'].includes(entry.reason) &&
+        !game.villagerPowersLost
+      ) {
+        game.villagerPowersLost = true;
+        if (state.timelineEntry) {
+          state.timelineEntry.events.push(
+            `👴 Già làng (${p.displayName}) đã chết dưới tay dân làng — toàn bộ phe Dân làng mất kỹ năng đặc biệt!`
+          );
+        }
+      }
+
+      // 1) Hầu gái thừa kế ngay nếu Chủ nhân vừa chết + Đứa trẻ hoang dã hóa sói nếu Hình mẫu chết
+      applyMaidInheritanceOnDeath({ room, game, deadPlayer: p, rolesMap, io: this.io });
+      triggerWildChildOnDeath({ room, game, deadPlayer: p, rolesMap, io: this.io });
+
+      // 2) Thợ săn được đưa vào hàng đợi bắn khi chết
       const pRole = rolesMap.get(p.roleId);
       if (pRole?.actionType === 'shoot_on_death') {
         state.pendingHunterQueue.push(p);
@@ -536,15 +642,16 @@ class GameEngine {
       applySingleDeath(next);
     }
 
-    // Kiểm tra thắng ngay nếu vừa treo cổ Phe thứ ba lynched_day
-    if (state.justLynchedPlayer) {
+    // Kiểm tra thắng ngay nếu vừa treo cổ Phe thứ ba lynched_day (hoặc Thiên sứ chết ở Ngày/Đêm 1)
+    for (const lp of state.justLynchedPlayers) {
       const instantWin = checkWinConditionWithSpecials({
         room,
         game,
         rolesMap,
-        justLynchedPlayer: state.justLynchedPlayer
+        justLynchedPlayer: lp,
+        justDiedPlayers: state.diedPlayers
       });
-      if (instantWin && instantWin.winnerTeam === 'third_party' && instantWin.winnerPlayerPublicId === state.justLynchedPlayer.publicId) {
+      if (instantWin && instantWin.winnerTeam === 'third_party') {
         game.pendingDeathState = null;
         this.endGame(room, instantWin);
         return;
@@ -595,6 +702,7 @@ class GameEngine {
 
     // Hoàn tất dây chuyền cái chết
     const finalDeaths = state.roundDeaths;
+    const diedPlayers = state.diedPlayers;
     const cb = state.onComplete;
     game.pendingDeathState = null;
 
@@ -604,7 +712,8 @@ class GameEngine {
       room,
       game,
       rolesMap,
-      justLynchedPlayer: null
+      justLynchedPlayer: null,
+      justDiedPlayers: diedPlayers
     });
     if (winner) {
       this.endGame(room, winner);
@@ -680,10 +789,27 @@ class GameEngine {
     this.processDeathQueue(room, pendingDeaths, {
       timelineEntry,
       onComplete: (finalDeaths) => {
-        game.lastAnnouncement =
+        const bearEvents = [];
+        triggerBearTamerMorning(room, rolesMap, bearEvents);
+        if (bearEvents.length > 0 && timelineEntry) {
+          timelineEntry.events.push(...bearEvents);
+        }
+
+        const silencedNames = room.players
+          .filter((p) => p.alive && p.statuses?.silencedDay === game.dayNumber)
+          .map((p) => p.displayName);
+
+        const baseAnnouncement =
           finalDeaths.length > 0
             ? `Sáng ngày ${game.dayNumber}: Đêm qua ${finalDeaths.map((d) => d.displayName).join(', ')} đã bị loại khỏi làng!`
             : `Sáng ngày ${game.dayNumber}: Đêm qua là một đêm bình yên, không có ai chết.`;
+
+        const extras = [];
+        if (bearEvents.length > 0) extras.push(bearEvents.join(' '));
+        if (silencedNames.length > 0) extras.push(`🤐 ${silencedNames.join(', ')} bị khóa miệng hôm nay.`);
+        if (game.troubleToday) extras.push('🌪️ Kẻ gây rối đã kích hoạt: Hôm nay treo cổ 2 người!');
+
+        game.lastAnnouncement = extras.length > 0 ? `${baseAnnouncement} ${extras.join(' ')}` : baseAnnouncement;
         this.beginDayDiscussion(room);
       }
     });
@@ -739,8 +865,8 @@ class GameEngine {
     this.emitVoteProgress(room);
     this.broadcastRoomState(room.code);
 
-    const aliveCount = room.players.filter((p) => p.alive).length;
-    if (Object.keys(game.dayVotes.ballots).length >= aliveCount) {
+    const eligibleVotersCount = room.players.filter((p) => p.alive && !p.statuses?.lostVote).length;
+    if (Object.keys(game.dayVotes.ballots).length >= eligibleVotersCount) {
       this.tallyDayVotes(room);
       return;
     }
@@ -756,6 +882,9 @@ class GameEngine {
     }
     if (!player.alive) {
       return { ok: false, error: 'Người đã chết không có quyền bỏ phiếu.' };
+    }
+    if (player.statuses?.lostVote) {
+      return { ok: false, error: 'Bạn đã mất quyền bỏ phiếu sau khi lật bài Chàng ngốc.' };
     }
     if (!['day_discussion', 'day_vote', 'day_revote'].includes(game.phase)) {
       return { ok: false, error: 'Hiện chưa tới lúc bỏ phiếu.' };
@@ -780,8 +909,8 @@ class GameEngine {
     this.emitVoteProgress(room);
 
     if (game.phase === 'day_vote' || game.phase === 'day_revote') {
-      const aliveCount = room.players.filter((p) => p.alive).length;
-      if (Object.keys(game.dayVotes.ballots).length >= aliveCount) {
+      const eligibleVotersCount = room.players.filter((p) => p.alive && !p.statuses?.lostVote).length;
+      if (Object.keys(game.dayVotes.ballots).length >= eligibleVotersCount) {
         this.tallyDayVotes(room);
       }
     }
@@ -792,12 +921,12 @@ class GameEngine {
   emitVoteProgress(room) {
     const game = room.currentGame;
     if (!game) return;
-    const alivePlayers = room.players.filter((p) => p.alive);
-    const votedCount = alivePlayers.filter((p) => Boolean(game.dayVotes.ballots[p.publicId])).length;
+    const eligibleVoters = room.players.filter((p) => p.alive && !p.statuses?.lostVote);
+    const votedCount = eligibleVoters.filter((p) => Boolean(game.dayVotes.ballots[p.publicId])).length;
 
     this.io.to(`room:${room.code}`).emit('game:vote_update', {
       votedCount,
-      totalAlive: alivePlayers.length,
+      totalAlive: eligibleVoters.length,
       round: game.dayVotes.round,
       result: null
     });
@@ -809,7 +938,10 @@ class GameEngine {
     if (!['day_discussion', 'day_vote', 'day_revote'].includes(game.phase)) return;
 
     this.clearRoomTimers(room.code);
+    const roles = this.loadRoles();
+    const rolesMap = new Map(roles.map((r) => [r.id, r]));
     const alivePlayers = room.players.filter((p) => p.alive);
+    const eligibleVoters = alivePlayers.filter((p) => !p.statuses?.lostVote);
     const playersByPub = new Map(room.players.map((p) => [p.publicId, p]));
 
     const counts = { skip: 0 };
@@ -820,13 +952,15 @@ class GameEngine {
     }
 
     const ballotDetails = [];
-    for (const voter of alivePlayers) {
+    for (const voter of eligibleVoters) {
+      const weight = hasSpecial(voter, rolesMap, 'mayor') ? 2 : 1;
       const choice = game.dayVotes.ballots[voter.publicId] || 'skip';
-      counts[choice] = (counts[choice] || 0) + 1;
+      counts[choice] = (counts[choice] || 0) + weight;
       const targetPlayer = choice === 'skip' ? null : playersByPub.get(choice);
       ballotDetails.push({
         voterPublicId: voter.publicId,
-        voterName: voter.displayName,
+        voterName: weight > 1 ? `${voter.displayName} (Thị trưởng x2)` : voter.displayName,
+        weight,
         targetPublicId: choice,
         targetName: targetPlayer ? targetPlayer.displayName : 'Không vote (chưa đủ dữ kiện)'
       });
@@ -844,15 +978,15 @@ class GameEngine {
     }
 
     const tieRule = room.settings.tieRule || 'no_lynch';
-    if (topChoices.length > 1 && tieRule === 'revote' && game.dayVotes.round === 1) {
+    if (!game.troubleToday && topChoices.length > 1 && tieRule === 'revote' && game.dayVotes.round === 1) {
       const tiedPlayers = topChoices.filter((c) => c !== 'skip');
       if (tiedPlayers.length > 0) {
         const revoteSec = Math.max(10, Number(room.settings.voteSeconds ?? 45) || 30);
         const revoteMs = revoteSec * 1000;
 
         this.io.to(`room:${room.code}`).emit('game:vote_update', {
-          votedCount: alivePlayers.length,
-          totalAlive: alivePlayers.length,
+          votedCount: eligibleVoters.length,
+          totalAlive: eligibleVoters.length,
           round: 1,
           result: {
             isTie: true,
@@ -886,14 +1020,53 @@ class GameEngine {
     // Khóa pha bỏ phiếu ngay khi đã chốt kết quả trong ngày, tránh đổi phiếu / treo cổ 2 lần lúc chuyển pha
     game.phase = 'day_result';
 
-    let lynchedPlayer = null;
-    let resultMessage = '';
+    let candidateTargets = [];
+    const extraNotices = [];
 
-    if (topChoices.length === 1 && topChoices[0] !== 'skip') {
-      lynchedPlayer = playersByPub.get(topChoices[0]) || null;
-      if (lynchedPlayer) {
-        resultMessage = `${lynchedPlayer.displayName} bị treo cổ với ${maxVotes} phiếu!`;
+    if (game.troubleToday) {
+      // Kẻ gây rối: treo cổ tối đa 2 người có số phiếu cao nhất (khác skip và > 0)
+      const ranked = Object.entries(counts)
+        .filter(([id, cnt]) => id !== 'skip' && cnt > 0)
+        .sort((a, b) => b[1] - a[1]);
+      candidateTargets = ranked.slice(0, 2).map(([id]) => playersByPub.get(id)).filter(Boolean);
+    } else if (topChoices.length === 1 && topChoices[0] !== 'skip') {
+      const p = playersByPub.get(topChoices[0]);
+      if (p) candidateTargets = [p];
+    } else if (topChoices.length > 1) {
+      // Hòa phiếu (hoặc hòa nhiều người): nếu có Kẻ đỡ đòn đang sống -> chết thay!
+      const scapegoat = alivePlayers.find((p) => hasSpecial(p, rolesMap, 'scapegoat'));
+      if (scapegoat) {
+        candidateTargets = [scapegoat];
+        extraNotices.push(`🐐 Hòa phiếu! Kẻ đỡ đòn (${scapegoat.displayName}) phải chịu treo cổ thay!`);
       }
+    }
+
+    // Kiểm tra Chàng ngốc được tha mạng & mất quyền bỏ phiếu
+    const actualLynched = [];
+    for (const target of candidateTargets) {
+      if (hasSpecial(target, rolesMap, 'idiot') && !target.statuses?.idiotRevealed) {
+        target.statuses.idiotRevealed = true;
+        target.statuses.lostVote = true;
+        extraNotices.push(
+          `🤪 ${target.displayName} là Chàng ngốc! Được tha chết khi bị treo cổ nhưng từ nay mất quyền bỏ phiếu!`
+        );
+      } else {
+        actualLynched.push(target);
+      }
+    }
+
+    let resultMessage = '';
+    if (actualLynched.length > 0 && extraNotices.length === 0) {
+      resultMessage =
+        actualLynched.length === 1
+          ? `${actualLynched[0].displayName} bị treo cổ với ${counts[actualLynched[0].publicId]} phiếu!`
+          : `🌪️ Kẻ gây rối! ${actualLynched.map((p) => p.displayName).join(' và ')} cùng bị treo cổ!`;
+    } else if (extraNotices.length > 0) {
+      const base =
+        actualLynched.length > 0
+          ? `${actualLynched.map((p) => p.displayName).join(', ')} bị treo cổ!`
+          : '';
+      resultMessage = [base, ...extraNotices].filter(Boolean).join(' ');
     } else if (topChoices.length === 1 && topChoices[0] === 'skip') {
       resultMessage = `Phiếu "Không vote" cao nhất (${maxVotes} phiếu) — không ai bị loại hôm nay.`;
     } else {
@@ -911,38 +1084,35 @@ class GameEngine {
     game.lastAnnouncement = resultMessage;
     this.emitTtsCue(room, resultMessage, 'vote_result');
 
+    const primaryLynched = actualLynched[0] || null;
     this.io.to(`room:${room.code}`).emit('game:vote_update', {
-      votedCount: alivePlayers.length,
-      totalAlive: alivePlayers.length,
+      votedCount: eligibleVoters.length,
+      totalAlive: eligibleVoters.length,
       round: game.dayVotes.round,
       result: {
         isTie: topChoices.length > 1,
         willRevote: false,
-        lynched: lynchedPlayer ? { publicId: lynchedPlayer.publicId, displayName: lynchedPlayer.displayName } : null,
+        lynched: primaryLynched ? { publicId: primaryLynched.publicId, displayName: primaryLynched.displayName } : null,
+        lynchedMany: actualLynched.map((p) => ({ publicId: p.publicId, displayName: p.displayName })),
         counts,
         ballotDetails,
         message: resultMessage
       }
     });
 
-    const initialDeaths = lynchedPlayer
-      ? [
-          {
-            player: lynchedPlayer,
-            cycle: `Ngày ${game.dayNumber}`,
-            reason: 'lynched',
-            label: 'Bị treo cổ'
-          }
-        ]
-      : [];
+    const initialDeaths = actualLynched.map((p) => ({
+      player: p,
+      cycle: `Ngày ${game.dayNumber}`,
+      reason: 'lynched',
+      label: 'Bị treo cổ'
+    }));
 
     this.processDeathQueue(room, initialDeaths, {
       timelineEntry,
-      justLynchedPlayer: lynchedPlayer,
+      justLynchedPlayers: actualLynched,
       onComplete: (finalDeaths) => {
-        const extraDeaths = lynchedPlayer
-          ? finalDeaths.filter((d) => d.publicId !== lynchedPlayer.publicId)
-          : finalDeaths;
+        const lynchedIds = new Set(actualLynched.map((p) => p.publicId));
+        const extraDeaths = finalDeaths.filter((d) => !lynchedIds.has(d.publicId));
         if (extraDeaths.length > 0) {
           const extraMsg = `Kết thúc ngày ${game.dayNumber}: Kéo theo ${extraDeaths.map((d) => d.displayName).join(', ')} cũng đã bị loại!`;
           game.lastAnnouncement = extraMsg;
@@ -1003,6 +1173,9 @@ class GameEngine {
       if (!['day_discussion', 'day_vote', 'day_revote'].includes(game.phase)) {
         return { ok: false, error: 'Ban đêm không thể chat công khai.' };
       }
+      if (player.statuses?.silencedDay === game.dayNumber) {
+        return { ok: false, error: '🤐 Bạn đã bị Pháp sư câm bịt miệng trong ngày hôm nay!' };
+      }
       const msg = {
         id: `msg_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
         channel: 'public',
@@ -1062,17 +1235,32 @@ class GameEngine {
       if (game.nightActions.cupidLog) nightLog.push(game.nightActions.cupidLog);
       if (game.nightActions.maidLog) nightLog.push(game.nightActions.maidLog);
       for (const mLog of game.nightActions.maidInheritLog || []) nightLog.push(mLog);
+      if (game.nightActions.wildChildLog) nightLog.push(game.nightActions.wildChildLog);
+      if (game.nightActions.wildChildTransformLog) nightLog.push(game.nightActions.wildChildTransformLog);
 
       const wolfVotes = Object.entries(game.nightActions.wolfVotes || {}).map(
-        ([wId, tId]) => `${byPub.get(wId) || '?'} chọn ${tId === 'skip' ? 'Không cắn' : byPub.get(tId) || '?'}`
+        ([wId, tId]) => {
+          const targetLabel = Array.isArray(tId)
+            ? tId.map((id) => byPub.get(id) || '?').join(', ')
+            : tId === 'skip'
+              ? 'Không cắn'
+              : byPub.get(tId) || '?';
+          return `${byPub.get(wId) || '?'} chọn ${targetLabel}`;
+        }
       );
       if (wolfVotes.length > 0) nightLog.push(`Ma sói: ${wolfVotes.join('; ')}`);
+      if (game.nightActions.cursedWolfLog) nightLog.push(`Sói Nguyền: ${game.nightActions.cursedWolfLog}`);
+      if (game.nightActions.jailedTargetId) {
+        nightLog.push(`⛓️ Giám ngục nhốt: ${byPub.get(game.nightActions.jailedTargetId) || '?'}`);
+      }
       if (game.nightActions.protectedTargetId) {
         nightLog.push(`Bảo vệ che chở: ${byPub.get(game.nightActions.protectedTargetId) || '?'}`);
       }
       for (const item of game.nightActions.inspectedLog || []) {
-        nightLog.push(`Tiên tri: ${item.resultText}`);
+        nightLog.push(`Tiên tri/Soi: ${item.resultText}`);
       }
+      for (const pLog of game.nightActions.piedPiperLog || []) nightLog.push(pLog);
+      if (game.nightActions.troublemakerLog) nightLog.push(game.nightActions.troublemakerLog);
       for (const wLog of game.nightActions.witchLog || []) nightLog.push(wLog);
       for (const lLog of game.nightActions.littleGirlLog || []) nightLog.push(lLog);
       if (game.nightActions.halfWolfLog) nightLog.push(`Bán sói: ${game.nightActions.halfWolfLog}`);
@@ -1232,9 +1420,9 @@ class GameEngine {
 
     if (myRole) {
       const wolfList =
-        player.currentTeam === 'werewolf'
+        isWolfPackParticipant(player, rolesMap)
           ? room.players
-              .filter((p) => p.currentTeam === 'werewolf')
+              .filter((p) => isWolfPackParticipant(p, rolesMap))
               .map((w) => ({ publicId: w.publicId, displayName: w.displayName }))
           : null;
 
@@ -1289,6 +1477,12 @@ class GameEngine {
     }
 
     const { alivePlayers, deadPlayers } = this.getPublicLists(room);
+    const silencedPublicIds = room.players
+      .filter((p) => p.alive && p.statuses?.silencedDay === game.dayNumber)
+      .map((p) => p.publicId);
+    const lostVotePublicIds = room.players
+      .filter((p) => p.alive && p.statuses?.lostVote)
+      .map((p) => p.publicId);
     socket.emit('game:phase_changed', {
       phase: game.phase,
       dayNumber: game.dayNumber,
@@ -1296,6 +1490,8 @@ class GameEngine {
       announcement: game.lastAnnouncement,
       alivePlayers,
       deadPlayers,
+      silencedPublicIds,
+      lostVotePublicIds,
       enableDayChat: Boolean(room.settings.enableDayChat),
       enableSpectatorForDead: Boolean(room.settings.enableSpectatorForDead),
       allowSelfVote: Boolean(room.settings.allowSelfVote),
@@ -1333,8 +1529,8 @@ class GameEngine {
       const isActor = game.stepRuntime.actorPublicIds.has(player.publicId);
       const remainingMs = Math.max(1000, game.stepRuntime.stepEndsAt - Date.now());
       if (isActor && stepRole) {
-        const actors = getStepActors(room, stepRole);
-        const promptData = buildNightPromptForActor(room, stepRole, player, actors, game);
+        const actors = getStepActors(room, stepRole, rolesMap);
+        const promptData = buildNightPromptForActor(room, stepRole, player, actors, game, rolesMap);
         socket.emit('game:night_step', {
           stepIndex: game.currentNightStepIndex,
           roleId: stepRole.id,
